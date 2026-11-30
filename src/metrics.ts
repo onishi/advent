@@ -1,0 +1,73 @@
+import {
+  existingSlots,
+  listAllArticles,
+  recordMetric,
+  updateArticle,
+  type Article,
+} from "./db";
+import type { FetchFn } from "./fetcher";
+import { fetchBookmarkCounts } from "./hatena";
+import { dailySlot, hourlySlot } from "./time";
+
+const FRESH_PERIOD_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** 公開後 7 日以内（公開日時不明なら登録日時基準）は毎時、それ以外は毎日 */
+export function slotFor(article: Pick<Article, "published_at" | "created_at">, now: Date): string {
+  const base = Date.parse(article.published_at ?? article.created_at);
+  const fresh = !Number.isNaN(base) && now.getTime() - base <= FRESH_PERIOD_MS;
+  return fresh ? hourlySlot(now) : dailySlot(now);
+}
+
+export interface CollectSummary {
+  due: number;
+  saved: number;
+  failed: number;
+}
+
+/**
+ * 記事のブックマーク数を取得して保存する。
+ * 成功時のみ履歴を追加し、失敗時は既存の値を残したままエラーを記録する。
+ */
+export async function measureArticles(
+  db: D1Database,
+  targets: { article: Article; slot: string }[],
+  now: Date,
+  fetchFn?: FetchFn,
+): Promise<CollectSummary> {
+  if (targets.length === 0) return { due: 0, saved: 0, failed: 0 };
+  const { counts, errors } = await fetchBookmarkCounts(
+    targets.map((t) => t.article.metrics_url),
+    { fetchFn },
+  );
+  const observedAt = now.toISOString();
+  let saved = 0;
+  let failed = 0;
+  for (const { article, slot } of targets) {
+    const value = counts.get(article.metrics_url);
+    if (value === undefined) {
+      failed++;
+      await updateArticle(db, article.id, {
+        metrics_attempted_at: observedAt,
+        metrics_error: errors.get(article.metrics_url) ?? "不明なエラー",
+      });
+      continue;
+    }
+    if (await recordMetric(db, { articleId: article.id, type: "bookmark", value, observedAt, slot })) saved++;
+    await updateArticle(db, article.id, { metrics_attempted_at: observedAt, metrics_error: null });
+  }
+  return { due: targets.length, saved, failed };
+}
+
+/** 定期計測。登録済み記事の反響を測るだけで、記事の探索や登録はしない */
+export async function collectScheduled(db: D1Database, now: Date, fetchFn?: FetchFn): Promise<CollectSummary> {
+  const articles = await listAllArticles(db);
+  const withSlot = articles.map((article) => ({ article, slot: slotFor(article, now) }));
+  const done = await existingSlots(db, [...new Set(withSlot.map((w) => w.slot))]);
+  const due = withSlot.filter((w) => !done.has(`${w.article.id}|${w.slot}`));
+  return measureArticles(db, due, now, fetchFn);
+}
+
+/** 手動・初回計測用。スロットは呼び出しごとに一意 */
+export async function measureNow(db: D1Database, article: Article, now: Date, kind: "manual" | "initial", fetchFn?: FetchFn) {
+  return measureArticles(db, [{ article, slot: `${kind === "manual" ? "m" : "i"}:${now.toISOString()}` }], now, fetchFn);
+}

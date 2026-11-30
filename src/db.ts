@@ -1,0 +1,245 @@
+export interface Env {
+  DB: D1Database;
+  SITE_URL?: string;
+  ACCESS_TEAM_DOMAIN?: string;
+  ACCESS_AUD?: string;
+  ADMIN_EMAILS?: string;
+  METADATA_ALLOWED_HOSTS?: string;
+  DEV_AUTH_BYPASS?: string;
+}
+
+export interface Article {
+  id: number;
+  calendar_year: number;
+  calendar_day: number;
+  url: string;
+  canonical_url: string | null;
+  metrics_url: string;
+  title: string | null;
+  description: string | null;
+  image_url: string | null;
+  published_at: string | null;
+  character_count: number | null;
+  metadata_fetched_at: string | null;
+  metadata_error: string | null;
+  metrics_attempted_at: string | null;
+  metrics_error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ArticleWithCount extends Article {
+  bookmark_count: number | null;
+  bookmark_observed_at: string | null;
+}
+
+export interface MetricPoint {
+  value: number;
+  observed_at: string;
+}
+
+export interface Calendar {
+  year: number;
+  title: string | null;
+}
+
+export interface YearStats {
+  year: number;
+  title: string | null;
+  article_count: number;
+  measured_count: number;
+  total_bookmarks: number;
+}
+
+const now = () => new Date().toISOString();
+
+const WITH_COUNT = `
+  SELECT a.*,
+    (SELECT m.value FROM article_metrics m WHERE m.article_id = a.id AND m.metric_type = 'bookmark'
+      ORDER BY m.observed_at DESC, m.id DESC LIMIT 1) AS bookmark_count,
+    (SELECT m.observed_at FROM article_metrics m WHERE m.article_id = a.id AND m.metric_type = 'bookmark'
+      ORDER BY m.observed_at DESC, m.id DESC LIMIT 1) AS bookmark_observed_at
+  FROM articles a`;
+
+export async function getCalendar(db: D1Database, year: number): Promise<Calendar | null> {
+  return db.prepare("SELECT year, title FROM calendars WHERE year = ?").bind(year).first<Calendar>();
+}
+
+export async function ensureCalendar(db: D1Database, year: number): Promise<void> {
+  const t = now();
+  await db
+    .prepare("INSERT INTO calendars (year, title, created_at, updated_at) VALUES (?, NULL, ?, ?) ON CONFLICT(year) DO NOTHING")
+    .bind(year, t, t)
+    .run();
+}
+
+export async function setCalendarTitle(db: D1Database, year: number, title: string | null): Promise<void> {
+  await ensureCalendar(db, year);
+  await db.prepare("UPDATE calendars SET title = ?, updated_at = ? WHERE year = ?").bind(title, now(), year).run();
+}
+
+export async function listArticlesByYear(db: D1Database, year: number): Promise<ArticleWithCount[]> {
+  const { results } = await db
+    .prepare(`${WITH_COUNT} WHERE a.calendar_year = ? ORDER BY a.calendar_day`)
+    .bind(year)
+    .all<ArticleWithCount>();
+  return results;
+}
+
+export async function getArticleByDay(db: D1Database, year: number, day: number): Promise<ArticleWithCount | null> {
+  return db
+    .prepare(`${WITH_COUNT} WHERE a.calendar_year = ? AND a.calendar_day = ?`)
+    .bind(year, day)
+    .first<ArticleWithCount>();
+}
+
+export async function getArticle(db: D1Database, id: number): Promise<ArticleWithCount | null> {
+  return db.prepare(`${WITH_COUNT} WHERE a.id = ?`).bind(id).first<ArticleWithCount>();
+}
+
+export async function findArticleByUrl(db: D1Database, year: number, url: string): Promise<Article | null> {
+  return db.prepare("SELECT * FROM articles WHERE calendar_year = ? AND url = ?").bind(year, url).first<Article>();
+}
+
+export async function listAllArticles(db: D1Database): Promise<Article[]> {
+  const { results } = await db.prepare("SELECT * FROM articles ORDER BY id").all<Article>();
+  return results;
+}
+
+export async function insertArticle(
+  db: D1Database,
+  a: { year: number; day: number; url: string },
+): Promise<number> {
+  await ensureCalendar(db, a.year);
+  const t = now();
+  const row = await db
+    .prepare(
+      `INSERT INTO articles (calendar_year, calendar_day, url, metrics_url, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
+    )
+    .bind(a.year, a.day, a.url, a.url, t, t)
+    .first<{ id: number }>();
+  return row!.id;
+}
+
+export type ArticlePatch = Partial<
+  Pick<
+    Article,
+    | "calendar_year"
+    | "calendar_day"
+    | "url"
+    | "canonical_url"
+    | "metrics_url"
+    | "title"
+    | "description"
+    | "image_url"
+    | "published_at"
+    | "character_count"
+    | "metadata_fetched_at"
+    | "metadata_error"
+    | "metrics_attempted_at"
+    | "metrics_error"
+  >
+>;
+
+export async function updateArticle(db: D1Database, id: number, patch: ArticlePatch): Promise<void> {
+  const keys = Object.keys(patch) as (keyof ArticlePatch)[];
+  if (keys.length === 0) return;
+  if (patch.calendar_year !== undefined) await ensureCalendar(db, patch.calendar_year);
+  const sets = keys.map((k) => `${k} = ?`).join(", ");
+  await db
+    .prepare(`UPDATE articles SET ${sets}, updated_at = ? WHERE id = ?`)
+    .bind(...keys.map((k) => patch[k] ?? null), now(), id)
+    .run();
+}
+
+export async function deleteArticle(db: D1Database, id: number): Promise<void> {
+  // article_metrics は ON DELETE CASCADE だが、D1 の外部キー設定に依存しないよう明示的に消す
+  await db.batch([
+    db.prepare("DELETE FROM article_metrics WHERE article_id = ?").bind(id),
+    db.prepare("DELETE FROM articles WHERE id = ?").bind(id),
+  ]);
+}
+
+export async function deleteMetrics(db: D1Database, articleId: number): Promise<void> {
+  await db.prepare("DELETE FROM article_metrics WHERE article_id = ?").bind(articleId).run();
+}
+
+export async function countMetrics(db: D1Database, articleId: number): Promise<number> {
+  const r = await db
+    .prepare("SELECT COUNT(*) AS n FROM article_metrics WHERE article_id = ?")
+    .bind(articleId)
+    .first<{ n: number }>();
+  return r?.n ?? 0;
+}
+
+export async function getMetricHistory(db: D1Database, articleId: number, type = "bookmark"): Promise<MetricPoint[]> {
+  const { results } = await db
+    .prepare(
+      "SELECT value, observed_at FROM article_metrics WHERE article_id = ? AND metric_type = ? ORDER BY observed_at, id",
+    )
+    .bind(articleId, type)
+    .all<MetricPoint>();
+  return results;
+}
+
+/** 同じ slot の観測が既にあれば保存しない。保存したら true */
+export async function recordMetric(
+  db: D1Database,
+  m: { articleId: number; type: string; value: number; observedAt: string; slot: string },
+): Promise<boolean> {
+  const r = await db
+    .prepare(
+      `INSERT INTO article_metrics (article_id, metric_type, value, observed_at, collection_slot)
+       VALUES (?, ?, ?, ?, ?) ON CONFLICT(article_id, metric_type, collection_slot) DO NOTHING`,
+    )
+    .bind(m.articleId, m.type, m.value, m.observedAt, m.slot)
+    .run();
+  return (r.meta.changes ?? 0) > 0;
+}
+
+export async function existingSlots(db: D1Database, slots: string[]): Promise<Set<string>> {
+  if (slots.length === 0) return new Set();
+  const { results } = await db
+    .prepare(
+      `SELECT article_id || '|' || collection_slot AS k FROM article_metrics
+       WHERE metric_type = 'bookmark' AND collection_slot IN (${slots.map(() => "?").join(",")})`,
+    )
+    .bind(...slots)
+    .all<{ k: string }>();
+  return new Set(results.map((r) => r.k));
+}
+
+export async function listYearStats(db: D1Database): Promise<YearStats[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT c.year, c.title,
+         COUNT(x.id) AS article_count,
+         COUNT(x.bookmark_count) AS measured_count,
+         COALESCE(SUM(x.bookmark_count), 0) AS total_bookmarks
+       FROM calendars c
+       LEFT JOIN (
+         SELECT a.id, a.calendar_year,
+           (SELECT m.value FROM article_metrics m WHERE m.article_id = a.id AND m.metric_type = 'bookmark'
+             ORDER BY m.observed_at DESC, m.id DESC LIMIT 1) AS bookmark_count
+         FROM articles a
+       ) x ON x.calendar_year = c.year
+       GROUP BY c.year
+       ORDER BY c.year DESC`,
+    )
+    .all<YearStats>();
+  return results;
+}
+
+/** 記事が 1 件以上ある最新の年 */
+export async function latestPublishedYear(db: D1Database): Promise<number | null> {
+  const r = await db.prepare("SELECT MAX(calendar_year) AS y FROM articles").first<{ y: number | null }>();
+  return r?.y ?? null;
+}
+
+export async function publishedYears(db: D1Database): Promise<number[]> {
+  const { results } = await db
+    .prepare("SELECT DISTINCT calendar_year AS y FROM articles ORDER BY y DESC")
+    .all<{ y: number }>();
+  return results.map((r) => r.y);
+}

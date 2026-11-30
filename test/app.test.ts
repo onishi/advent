@@ -1,0 +1,300 @@
+import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { verifyAccessJwt, resetJwksCache } from "../src/auth";
+import { getArticleByDay, getMetricHistory, insertArticle, listArticlesByYear, recordMetric, type Env } from "../src/db";
+import { app, resolveTopYear } from "../src/index";
+import { collectScheduled, measureArticles } from "../src/metrics";
+
+const E = env as unknown as Env;
+const ORIGIN = "http://localhost";
+
+const BLOG_HTML = (title: string) =>
+  `<html><head><title>${title}</title><meta property="og:image" content="https://blog.example.com/ogp.png">` +
+  `<meta name="description" content="desc"></head><body></body></html>`;
+
+/** 外部通信のモック。はてブ API と記事ページだけ応答する */
+function mockFetch(counts: Record<string, number> | "fail" = {}) {
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (input: any) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.startsWith("https://bookmark.hatenaapis.com/")) {
+      if (counts === "fail") return new Response("error", { status: 503 });
+      const u = new URL(url);
+      const body: Record<string, number> = {};
+      for (const q of u.searchParams.getAll("url")) body[q] = counts[q] ?? 0;
+      return Response.json(body);
+    }
+    if (url.startsWith("https://blog.example.com/")) {
+      return new Response(BLOG_HTML(`Title of ${new URL(url).pathname}`), {
+        headers: { "Content-Type": "text/html; charset=utf-8" },
+      });
+    }
+    return new Response("not found", { status: 404 });
+  });
+}
+
+async function req(path: string, init: RequestInit = {}, host = ORIGIN) {
+  const ctx = createExecutionContext();
+  const res = await app.request(`${host}${path}`, init, E, ctx);
+  await waitOnExecutionContext(ctx);
+  return res;
+}
+
+function post(path: string, data: Record<string, string>, host = ORIGIN) {
+  return req(
+    path,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Origin: host },
+      body: new URLSearchParams(data).toString(),
+    },
+    host,
+  );
+}
+
+beforeEach(async () => {
+  await E.DB.exec("DELETE FROM article_metrics; DELETE FROM articles; DELETE FROM calendars;");
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("管理画面の認可", () => {
+  it("localhost 以外では DEV_AUTH_BYPASS が効かず 403", async () => {
+    const res = await req("/admin", {}, "https://advent.example");
+    expect(res.status).toBe(403);
+    const res2 = await post("/admin/articles", { year: "2026", day: "1", url: "https://blog.example.com/a" }, "https://advent.example");
+    expect(res2.status).toBe(403);
+    expect(await listArticlesByYear(E.DB, 2026)).toHaveLength(0);
+  });
+  it("他オリジンからの POST は CSRF として拒否", async () => {
+    const res = await req("/admin/articles", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Origin: "https://evil.example" },
+      body: "year=2026&day=1&url=https%3A%2F%2Fblog.example.com%2Fa",
+    });
+    expect(res.status).toBe(403);
+  });
+  it("管理画面は noindex", async () => {
+    const res = await req("/admin");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("X-Robots-Tag")).toContain("noindex");
+    expect(await res.text()).toContain('name="robots" content="noindex');
+  });
+});
+
+describe("記事の登録・編集・削除", () => {
+  it("URL だけで登録し、メタデータ補完と初回計測を行う", async () => {
+    mockFetch({ "https://blog.example.com/a": 7 });
+    const res = await post("/admin/articles", { year: "2026", day: "1", url: "https://blog.example.com/a" });
+    expect(res.status).toBe(303);
+    const a = await getArticleByDay(E.DB, 2026, 1);
+    expect(a?.title).toBe("Title of /a");
+    expect(a?.image_url).toBe("https://blog.example.com/ogp.png");
+    expect(a?.bookmark_count).toBe(7);
+    const top = await (await req("/2026")).text();
+    expect(top).toContain("Title of /a");
+    expect(top).toContain("7 B!");
+  });
+
+  it("メタデータも反響も取得失敗しても登録できる", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("network down"));
+    const res = await post("/admin/articles", { year: "2026", day: "2", url: "https://blog.example.com/b" });
+    expect(res.status).toBe(303);
+    const a = await getArticleByDay(E.DB, 2026, 2);
+    expect(a).not.toBeNull();
+    expect(a?.title).toBeNull();
+    expect(a?.metadata_error).toMatch(/network down/);
+    expect(a?.bookmark_count).toBeNull();
+    expect(a?.metrics_error).toBeTruthy();
+    // 仮の表示名は URL
+    expect(await (await req("/2026/2")).text()).toContain("blog.example.com/b");
+  });
+
+  it("http/https 以外の URL は拒否", async () => {
+    const res = await post("/admin/articles", { year: "2026", day: "3", url: "javascript:alert(1)" });
+    expect(res.status).toBe(400);
+    expect(await getArticleByDay(E.DB, 2026, 3)).toBeNull();
+  });
+
+  it("同じ日付への登録は上書きせず編集画面へ", async () => {
+    mockFetch();
+    await post("/admin/articles", { year: "2026", day: "4", url: "https://blog.example.com/c" });
+    const a = await getArticleByDay(E.DB, 2026, 4);
+    const res = await post("/admin/articles", { year: "2026", day: "4", url: "https://blog.example.com/d" });
+    expect(res.status).toBe(303);
+    expect(res.headers.get("Location")).toBe(`/admin/articles/${a!.id}?m=exists`);
+    expect((await getArticleByDay(E.DB, 2026, 4))?.url).toBe("https://blog.example.com/c");
+  });
+
+  it("日付変更時に衝突を検査する", async () => {
+    mockFetch();
+    await post("/admin/articles", { year: "2026", day: "5", url: "https://blog.example.com/e" });
+    await post("/admin/articles", { year: "2026", day: "6", url: "https://blog.example.com/f" });
+    const a = (await getArticleByDay(E.DB, 2026, 5))!;
+    const res = await post(`/admin/articles/${a.id}`, { year: "2026", day: "6", url: a.url, title: "x" });
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain("既に別の記事");
+    const ok = await post(`/admin/articles/${a.id}`, { year: "2026", day: "7", url: a.url, title: "x" });
+    expect(ok.status).toBe(303);
+    expect((await getArticleByDay(E.DB, 2026, 7))?.title).toBe("x");
+  });
+
+  it("URL 変更時は履歴の扱いを確認し、reset なら旧履歴を混ぜない", async () => {
+    mockFetch({ "https://blog.example.com/g": 30, "https://blog.example.com/h": 2 });
+    await post("/admin/articles", { year: "2026", day: "8", url: "https://blog.example.com/g" });
+    const a = (await getArticleByDay(E.DB, 2026, 8))!;
+    expect(a.bookmark_count).toBe(30);
+    const noChoice = await post(`/admin/articles/${a.id}`, { year: "2026", day: "8", url: "https://blog.example.com/h" });
+    expect(noChoice.status).toBe(409);
+    expect((await getArticleByDay(E.DB, 2026, 8))?.url).toBe("https://blog.example.com/g");
+    const res = await post(`/admin/articles/${a.id}`, {
+      year: "2026",
+      day: "8",
+      url: "https://blog.example.com/h",
+      history: "reset",
+    });
+    expect(res.status).toBe(303);
+    const after = (await getArticleByDay(E.DB, 2026, 8))!;
+    expect(after.metrics_url).toBe("https://blog.example.com/h");
+    const hist = await getMetricHistory(E.DB, a.id);
+    expect(hist.map((h) => h.value)).toEqual([2]);
+  });
+
+  it("削除は確認が必要で、公開画面に反映される", async () => {
+    mockFetch();
+    await post("/admin/articles", { year: "2026", day: "9", url: "https://blog.example.com/i" });
+    const a = (await getArticleByDay(E.DB, 2026, 9))!;
+    expect((await post(`/admin/articles/${a.id}/delete`, {})).status).toBe(400);
+    expect(await getArticleByDay(E.DB, 2026, 9)).not.toBeNull();
+    expect((await post(`/admin/articles/${a.id}/delete`, { confirm: "yes" })).status).toBe(303);
+    expect(await getArticleByDay(E.DB, 2026, 9)).toBeNull();
+    expect((await req("/2026/9")).status).toBe(404);
+  });
+
+  it("手動更新が失敗しても既存値を維持", async () => {
+    mockFetch({ "https://blog.example.com/j": 15 });
+    await post("/admin/articles", { year: "2026", day: "10", url: "https://blog.example.com/j" });
+    const a = (await getArticleByDay(E.DB, 2026, 10))!;
+    vi.restoreAllMocks();
+    mockFetch("fail");
+    const res = await post(`/admin/articles/${a.id}/refresh-metrics`, {});
+    expect(res.headers.get("Location")).toContain("metrics_failed");
+    const after = (await getArticleByDay(E.DB, 2026, 10))!;
+    expect(after.bookmark_count).toBe(15);
+    expect(after.metrics_error).toMatch(/503/);
+  });
+});
+
+describe("定期計測", () => {
+  it("同じ枠の再実行で重複保存しない・失敗を 0 にしない・減少も保存", async () => {
+    const now = new Date("2026-12-03T00:17:00Z");
+    const id = await insertArticle(E.DB, { year: 2026, day: 1, url: "https://blog.example.com/k" });
+    await E.DB.prepare("UPDATE articles SET created_at = ? WHERE id = ?").bind("2026-12-01T00:00:00Z", id).run();
+    const old = await insertArticle(E.DB, { year: 2025, day: 1, url: "https://blog.example.com/old" });
+    await E.DB.prepare("UPDATE articles SET published_at = ? WHERE id = ?").bind("2025-12-01T00:00:00Z", old).run();
+
+    const f1 = mockFetch({ "https://blog.example.com/k": 10, "https://blog.example.com/old": 50 });
+    expect(await collectScheduled(E.DB, now)).toMatchObject({ due: 2, saved: 2, failed: 0 });
+    expect(f1).toHaveBeenCalledTimes(1); // 2 件をまとめて 1 リクエスト
+    // 同じ時間枠の再実行では何もしない
+    expect(await collectScheduled(E.DB, new Date("2026-12-03T00:40:00Z"))).toMatchObject({ due: 0 });
+
+    // 次の時間枠: 新しい記事（毎時）だけが対象。過去年は日次なので対象外
+    vi.restoreAllMocks();
+    mockFetch("fail");
+    const r = await collectScheduled(E.DB, new Date("2026-12-03T01:17:00Z"));
+    expect(r).toMatchObject({ due: 1, failed: 1 });
+    expect((await getArticleByDay(E.DB, 2026, 1))?.bookmark_count).toBe(10);
+
+    vi.restoreAllMocks();
+    mockFetch({ "https://blog.example.com/k": 8 });
+    await collectScheduled(E.DB, new Date("2026-12-03T02:17:00Z"));
+    expect((await getMetricHistory(E.DB, id)).map((h) => h.value)).toEqual([10, 8]);
+    expect((await getMetricHistory(E.DB, old)).map((h) => h.value)).toEqual([50]);
+  });
+
+  it("recordMetric は slot 単位で一意", async () => {
+    const id = await insertArticle(E.DB, { year: 2026, day: 2, url: "https://blog.example.com/l" });
+    const m = { articleId: id, type: "bookmark", value: 1, observedAt: new Date().toISOString(), slot: "h:x" };
+    expect(await recordMetric(E.DB, m)).toBe(true);
+    expect(await recordMetric(E.DB, { ...m, value: 2 })).toBe(false);
+  });
+
+  it("measureArticles: 空なら外部通信しない", async () => {
+    const f = mockFetch();
+    await measureArticles(E.DB, [], new Date());
+    expect(f).not.toHaveBeenCalled();
+  });
+});
+
+describe("公開画面", () => {
+  it("12 月は当年の空カレンダーを表示", async () => {
+    await insertArticle(E.DB, { year: 2025, day: 1, url: "https://blog.example.com/m" });
+    expect(await resolveTopYear(E.DB, new Date("2026-11-30T15:00:00Z"))).toEqual({ year: 2026, fallback: false });
+  });
+  it("1〜11 月で当年が無ければ直近の公開年", async () => {
+    await insertArticle(E.DB, { year: 2025, day: 1, url: "https://blog.example.com/m" });
+    expect(await resolveTopYear(E.DB, new Date("2026-06-01T00:00:00Z"))).toEqual({ year: 2025, fallback: true });
+  });
+  it("25 マス、アーカイブ、昨年同日リンク、未取得表示", async () => {
+    await insertArticle(E.DB, { year: 2025, day: 3, url: "https://blog.example.com/n" });
+    const id = await insertArticle(E.DB, { year: 2026, day: 3, url: "https://blog.example.com/o" });
+    await E.DB.prepare("UPDATE articles SET title = '<script>alert(1)</script>' WHERE id = ?").bind(id).run();
+    const html = await (await req("/2026")).text();
+    expect((html.match(/class="cell /g) ?? []).length).toBe(25);
+    expect(html).not.toContain("<script>alert(1)</script>");
+    expect(html).toContain("&lt;script&gt;");
+    expect(html).toContain("未取得");
+    expect(html).toContain('<link rel="canonical" href="https://advent.example/2026"');
+    const detail = await (await req("/2026/3")).text();
+    expect(detail).toContain('href="/2025/3"');
+    const archive = await (await req("/archive")).text();
+    expect(archive).toContain('href="/2025"');
+    expect(archive).toContain('href="/2026"');
+  });
+  it("不正な年・日は 404", async () => {
+    expect((await req("/2026/26")).status).toBe(404);
+    expect((await req("/1999")).status).toBe(404);
+  });
+});
+
+describe("Cloudflare Access JWT", () => {
+  async function setup() {
+    const kp = (await crypto.subtle.generateKey(
+      { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+      true,
+      ["sign", "verify"],
+    )) as CryptoKeyPair;
+    const jwk = (await crypto.subtle.exportKey("jwk", kp.publicKey)) as JsonWebKey;
+    const b64 = (s: string | Uint8Array) =>
+      btoa(typeof s === "string" ? s : String.fromCharCode(...s)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const sign = async (payload: object) => {
+      const h = b64(JSON.stringify({ alg: "RS256", kid: "k1" }));
+      const p = b64(JSON.stringify(payload));
+      const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", kp.privateKey, new TextEncoder().encode(`${h}.${p}`)));
+      return `${h}.${p}.${b64(sig)}`;
+    };
+    const fetchFn = (async () => Response.json({ keys: [{ ...jwk, kid: "k1" }] })) as typeof fetch;
+    return { sign, fetchFn };
+  }
+  const cfg = { ACCESS_TEAM_DOMAIN: "https://team.cloudflareaccess.com", ACCESS_AUD: "aud1", ADMIN_EMAILS: "me@example.com" };
+  const exp = Math.floor(Date.now() / 1000) + 600;
+
+  it("正しいトークンを受け入れ、その他を拒否", async () => {
+    resetJwksCache();
+    const { sign, fetchFn } = await setup();
+    const good = { iss: cfg.ACCESS_TEAM_DOMAIN, aud: ["aud1"], email: "me@example.com", exp };
+    expect(await verifyAccessJwt(await sign(good), cfg, { fetchFn })).toEqual({ ok: true, email: "me@example.com" });
+    expect((await verifyAccessJwt(await sign({ ...good, email: "other@example.com" }), cfg, { fetchFn })).ok).toBe(false);
+    expect((await verifyAccessJwt(await sign({ ...good, aud: ["x"] }), cfg, { fetchFn })).ok).toBe(false);
+    expect((await verifyAccessJwt(await sign({ ...good, exp: 1 }), cfg, { fetchFn })).ok).toBe(false);
+    expect((await verifyAccessJwt(await sign({ ...good, iss: "https://evil" }), cfg, { fetchFn })).ok).toBe(false);
+    const t = await sign(good);
+    const tampered = t.replace(/\.[^.]+\./, `.${btoa(JSON.stringify({ ...good, email: "me@example.com", exp: exp + 1 })).replace(/=+$/, "")}.`);
+    expect((await verifyAccessJwt(tampered, cfg, { fetchFn })).ok).toBe(false);
+  });
+  it("設定が無ければ拒否（fail closed）", async () => {
+    expect((await verifyAccessJwt("a.b.c", {}, {})).ok).toBe(false);
+  });
+});

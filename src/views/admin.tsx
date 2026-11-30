@@ -1,0 +1,329 @@
+import type { ArticleWithCount } from "../db";
+import { formatJst } from "../time";
+import { DAYS, displayTitle } from "./public";
+
+export interface Flash {
+  kind: "info" | "error";
+  message: string;
+}
+
+export function FlashBox({ flash }: { flash?: Flash | null }) {
+  if (!flash) return null;
+  return (
+    <div class={`flash ${flash.kind === "error" ? "error" : ""}`} role={flash.kind === "error" ? "alert" : "status"}>
+      {flash.message}
+    </div>
+  );
+}
+
+function MetricsStatus({ a }: { a: ArticleWithCount }) {
+  return (
+    <>
+      {a.bookmark_count === null ? <span class="muted">未取得</span> : <b>{a.bookmark_count}</b>}
+      <div class="small muted">最終成功 {formatJst(a.bookmark_observed_at)}</div>
+      {a.metrics_error && (
+        <div class="small err">
+          失敗: {a.metrics_error}（{formatJst(a.metrics_attempted_at)}）
+        </div>
+      )}
+    </>
+  );
+}
+
+export function AdminYearPage(props: {
+  year: number;
+  years: number[];
+  articles: ArticleWithCount[];
+  calendarTitle: string | null;
+  defaultDay: number;
+  todayDay: number | null;
+  flash?: Flash | null;
+}) {
+  const byDay = new Map(props.articles.map((a) => [a.calendar_day, a]));
+  const formYear = props.year;
+  return (
+    <>
+      <FlashBox flash={props.flash} />
+      <section class="panel" aria-labelledby="new-h">
+        <h2 id="new-h" style="margin-top:0">
+          記事を登録{props.todayDay ? `（今日は12月${props.todayDay}日）` : ""}
+        </h2>
+        {props.todayDay && byDay.has(props.todayDay) && (
+          <p class="small">
+            今日の分は登録済みです（
+            <a href={`/admin/articles/${byDay.get(props.todayDay)!.id}`}>{displayTitle(byDay.get(props.todayDay)!)}</a>
+            ）。別の日付を選んで登録できます。
+          </p>
+        )}
+        <form method="post" action="/admin/articles" class="stack">
+          <div class="row">
+            <label class="shrink">
+              年
+              <input type="number" name="year" value={String(formYear)} min="2000" max="2100" required style="width:7em" />
+            </label>
+            <label class="shrink">
+              日付
+              <select name="day" required>
+                {DAYS.map((d) => (
+                  <option value={String(d)} selected={d === props.defaultDay}>
+                    12/{d}
+                    {byDay.has(d) ? "（登録済み）" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <label>
+            ブログ記事の URL
+            <input type="url" name="url" required placeholder="https://..." autofocus inputmode="url" autocomplete="off" />
+          </label>
+          <div>
+            <button class="btn primary" type="submit">
+              保存
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <div class="row" style="align-items:center;margin-bottom:12px">
+        <h2 style="margin:0">{props.year} 年</h2>
+        <form method="get" action="/admin" class="row shrink" style="flex:0 0 auto">
+          <label class="shrink">
+            <span class="sr">年を選ぶ</span>
+            <select name="year">
+              {props.years.map((y) => (
+                <option value={String(y)} selected={y === props.year}>
+                  {y}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button class="btn shrink" type="submit">
+            切替
+          </button>
+        </form>
+        <a class="shrink small" href={`/${props.year}`}>
+          公開ページ
+        </a>
+      </div>
+
+      <form method="post" action={`/admin/calendars/${props.year}`} class="row" style="margin-bottom:16px">
+        <label>
+          カレンダーのタイトル（任意）
+          <input type="text" name="title" value={props.calendarTitle ?? ""} maxlength={100} />
+        </label>
+        <button class="btn shrink" type="submit">
+          更新
+        </button>
+      </form>
+
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>日</th>
+              <th>記事</th>
+              <th class="num">B!</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {DAYS.map((d) => {
+              const a = byDay.get(d);
+              return (
+                <tr>
+                  <td>
+                    <b>{d}</b>
+                  </td>
+                  {a ? (
+                    <>
+                      <td>
+                        <a href={`/${a.calendar_year}/${d}`}>{displayTitle(a)}</a>
+                        <div class="small muted" style="word-break:break-all">
+                          {a.url}
+                        </div>
+                        {a.metadata_error && <div class="small err">メタデータ: {a.metadata_error}</div>}
+                      </td>
+                      <td class="num">
+                        <MetricsStatus a={a} />
+                      </td>
+                      <td>
+                        <a class="btn" href={`/admin/articles/${a.id}`}>
+                          編集
+                        </a>
+                      </td>
+                    </>
+                  ) : (
+                    <>
+                      <td class="muted">未登録</td>
+                      <td />
+                      <td />
+                    </>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+export interface EditValues {
+  year: string;
+  day: string;
+  url: string;
+  title: string;
+  description: string;
+  image_url: string;
+  metrics_url: string;
+  character_count: string;
+}
+
+export function valuesFromArticle(a: ArticleWithCount): EditValues {
+  return {
+    year: String(a.calendar_year),
+    day: String(a.calendar_day),
+    url: a.url,
+    title: a.title ?? "",
+    description: a.description ?? "",
+    image_url: a.image_url ?? "",
+    metrics_url: a.metrics_url,
+    character_count: a.character_count === null ? "" : String(a.character_count),
+  };
+}
+
+export function AdminEditPage(props: {
+  article: ArticleWithCount;
+  values: EditValues;
+  metricCount: number;
+  needsHistoryChoice?: boolean;
+  flash?: Flash | null;
+}) {
+  const { article: a, values: v } = props;
+  return (
+    <>
+      <p class="small">
+        <a href={`/admin?year=${a.calendar_year}`}>← {a.calendar_year} 年の一覧</a>
+      </p>
+      <FlashBox flash={props.flash} />
+      <h1 style="font-size:22px">
+        {a.calendar_year}/12/{a.calendar_day} — {displayTitle(a)}
+      </h1>
+
+      <section class="panel">
+        <form method="post" action={`/admin/articles/${a.id}`} class="stack">
+          <div class="row">
+            <label class="shrink">
+              年
+              <input type="number" name="year" value={v.year} min="2000" max="2100" required style="width:7em" />
+            </label>
+            <label class="shrink">
+              日付
+              <select name="day">
+                {DAYS.map((d) => (
+                  <option value={String(d)} selected={String(d) === v.day}>
+                    12/{d}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <label>
+            URL
+            <input type="url" name="url" value={v.url} required />
+          </label>
+          {props.needsHistoryChoice && (
+            <fieldset class="flash error">
+              <legend>URL が変わります。既存の反響履歴（{props.metricCount} 件）をどうしますか？</legend>
+              <label style="display:flex;gap:8px;align-items:center">
+                <input type="radio" name="history" value="reset" required /> 別の記事なので履歴を削除して計測し直す
+              </label>
+              <label style="display:flex;gap:8px;align-items:center">
+                <input type="radio" name="history" value="keep" /> 同じ記事の URL 修正なので履歴を残す
+              </label>
+            </fieldset>
+          )}
+          <label>
+            タイトル（空なら URL を表示）
+            <input type="text" name="title" value={v.title} maxlength={300} />
+          </label>
+          <label>
+            概要
+            <textarea name="description" rows={3} maxlength={500}>
+              {v.description}
+            </textarea>
+          </label>
+          <label>
+            OGP 画像 URL
+            <input type="url" name="image_url" value={v.image_url} />
+          </label>
+          <details>
+            <summary>詳細</summary>
+            <div class="stack" style="margin-top:12px">
+              <label>
+                反響取得用 URL（空なら URL と同じ）
+                <input type="url" name="metrics_url" value={v.metrics_url} />
+              </label>
+              <label>
+                文字数
+                <input type="number" name="character_count" value={v.character_count} min="0" />
+              </label>
+            </div>
+          </details>
+          <div>
+            <button class="btn primary" type="submit">
+              保存
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <h2 style="margin-top:0">反響・メタデータ</h2>
+        <dl class="kv">
+          <dt>ブックマーク数</dt>
+          <dd>
+            <MetricsStatus a={a} />
+          </dd>
+          <dt>履歴件数</dt>
+          <dd>{props.metricCount}</dd>
+          <dt>メタデータ取得</dt>
+          <dd>
+            {formatJst(a.metadata_fetched_at)}
+            {a.metadata_error && <div class="small err">{a.metadata_error}</div>}
+          </dd>
+          <dt>ブログ公開日時</dt>
+          <dd>{formatJst(a.published_at)}</dd>
+        </dl>
+        <div class="row" style="justify-content:flex-start">
+          <form method="post" action={`/admin/articles/${a.id}/refresh-metrics`} class="shrink">
+            <button class="btn" type="submit">
+              ブックマーク数を今すぐ取得
+            </button>
+          </form>
+          <form method="post" action={`/admin/articles/${a.id}/refresh-metadata`} class="shrink">
+            <button class="btn" type="submit">
+              タイトル・OGP を再取得（上書き）
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2 style="margin-top:0">削除</h2>
+        <form method="post" action={`/admin/articles/${a.id}/delete`} class="stack">
+          <label style="display:flex;gap:8px;align-items:center">
+            <input type="checkbox" name="confirm" value="yes" required /> この記事と反響履歴を削除する
+          </label>
+          <div>
+            <button class="btn danger" type="submit">
+              削除
+            </button>
+          </div>
+        </form>
+      </section>
+    </>
+  );
+}

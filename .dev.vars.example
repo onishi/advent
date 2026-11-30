@@ -1,0 +1,2 @@
+# ローカル開発専用。localhost からのアクセスに限り管理画面の認証を省略する
+DEV_AUTH_BYPASS=true
