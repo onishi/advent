@@ -82,6 +82,8 @@ h2{font-size:20px;margin:40px 0 12px}
 .card h3 a{color:var(--text);text-decoration:none}
 .card h3 a:hover{text-decoration:underline}
 .card p{margin:0;font-size:14px;color:var(--muted);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.rank{padding-left:1.6em;margin:0}
+.rank li{margin:6px 0}
 .muted{color:var(--muted)}
 .small{font-size:13px}
 .daynav{display:flex;justify-content:space-between;gap:8px;margin:24px 0;font-size:14px}
@@ -101,8 +103,9 @@ h2{font-size:20px;margin:40px 0 12px}
 .chart .pt{fill:var(--accent)}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
-th{color:var(--muted);font-weight:600}
-td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+th{color:var(--muted);font-weight:600;white-space:nowrap}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.num .small{white-space:normal}
 .table-scroll{overflow-x:auto}
 form.stack{display:grid;gap:12px;max-width:640px}
 label{display:grid;gap:4px;font-size:14px}

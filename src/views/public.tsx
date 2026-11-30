@@ -1,6 +1,7 @@
-import type { ArticleWithCount, MetricPoint, YearStats } from "../db";
+import type { ArticleWithCount, MetricPoint } from "../db";
 import { dayState, formatJst } from "../time";
 import { hatenaEntryUrl, urlLabel } from "../url";
+import { countStats, formatNumber, rankArticles } from "../stats";
 import { BookmarkChart } from "./chart";
 
 export const DAYS = Array.from({ length: 25 }, (_, i) => i + 1);
@@ -50,7 +51,8 @@ function BookmarkTotal({ s }: { s: Pick<Summary, "articleCount" | "measuredCount
   );
 }
 
-export function StatsBar({ s }: { s: Summary }) {
+export function StatsBar({ s, articles }: { s: Summary; articles: ArticleWithCount[] }) {
+  const cs = countStats(articles);
   const pct = Math.round((s.publishedDays / 25) * 100);
   return (
     <>
@@ -64,6 +66,11 @@ export function StatsBar({ s }: { s: Summary }) {
         <span>
           累計ブックマーク <BookmarkTotal s={s} />
         </span>
+        {cs.measuredCount >= 2 && (
+          <span>
+            平均 <b>{formatNumber(cs.average)}</b> / 中央値 <b>{formatNumber(cs.median)}</b>
+          </span>
+        )}
       </div>
       <div
         class="progress"
@@ -184,20 +191,57 @@ export function CalendarPage(props: {
         <h1>{props.title || "onishi advent calendar"}</h1>
         {props.fallbackNote && <p class="note">{props.fallbackNote}</p>}
       </div>
-      <StatsBar s={summarize(props.articles)} />
+      <StatsBar s={summarize(props.articles)} articles={props.articles} />
       <CalendarGrid year={props.year} articles={props.articles} now={props.now} />
+      <TopArticles articles={props.articles} />
       <h2>記事一覧</h2>
       <ArticleCards year={props.year} articles={props.articles} />
       <nav class="daynav" aria-label="年の移動">
         <span>{props.prevYear && <a href={`/${props.prevYear}`}>← {props.prevYear}</a>}</span>
-        <a href="/archive">過去のカレンダー</a>
+        <span>
+          <a href="/archive">過去のカレンダー</a> · <a href="/ranking">ランキング</a>
+        </span>
         <span>{props.nextYear && <a href={`/${props.nextYear}`}>{props.nextYear} →</a>}</span>
       </nav>
     </>
   );
 }
 
-export function ArchivePage({ years }: { years: YearStats[] }) {
+export function TopArticles({ articles }: { articles: ArticleWithCount[] }) {
+  const top = rankArticles(articles, 3);
+  // 取得済みが少ないうちはランキングを出さない
+  if (top.length < 3) return null;
+  return (
+    <>
+      <h2>よく読まれた記事</h2>
+      <ol class="rank">
+        {top.map((a) => (
+          <li>
+            <a href={`/${a.calendar_year}/${a.calendar_day}`}>{displayTitle(a)}</a>
+            <span class="muted small">
+              {" "}
+              12/{a.calendar_day} · {a.bookmark_count} B!
+            </span>
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
+
+function YearTotal({ articles }: { articles: ArticleWithCount[] }) {
+  const cs = countStats(articles);
+  if (cs.articleCount === 0) return <>—</>;
+  if (cs.measuredCount === 0) return <>未取得</>;
+  return (
+    <>
+      {formatNumber(cs.total)}
+      {cs.measuredCount < cs.articleCount && `（未取得 ${cs.articleCount - cs.measuredCount} 件を除く）`}
+    </>
+  );
+}
+
+export function ArchivePage({ years }: { years: { year: number; title: string | null; articles: ArticleWithCount[] }[] }) {
   return (
     <>
       <div class="hero">
@@ -207,36 +251,100 @@ export function ArchivePage({ years }: { years: YearStats[] }) {
         <p class="muted">まだカレンダーはありません。</p>
       ) : (
         <ul class="cards">
-          {years.map((y) => (
-            <li class="card" style="grid-template-columns:1fr">
-              <div class="body">
-                <h3>
-                  <a href={`/${y.year}`}>
-                    {y.year}
-                    {y.title ? ` — ${y.title}` : ""}
-                  </a>
-                </h3>
-                <div class="meta">
-                  <span>
-                    公開 {y.article_count}/25 日{y.article_count === 25 && " 完走"}
-                  </span>
-                  <span>記事 {y.article_count}</span>
-                  <span>
-                    累計ブックマーク{" "}
-                    {y.article_count === 0
-                      ? "—"
-                      : y.measured_count === 0
-                        ? "未取得"
-                        : `${y.total_bookmarks.toLocaleString("ja-JP")}${
-                            y.measured_count < y.article_count ? `（未取得 ${y.article_count - y.measured_count} 件を除く）` : ""
-                          }`}
-                  </span>
+          {years.map((y) => {
+            const days = new Set(y.articles.map((a) => a.calendar_day)).size;
+            return (
+              <li class="card" style="grid-template-columns:1fr">
+                <div class="body">
+                  <h3>
+                    <a href={`/${y.year}`}>
+                      {y.year}
+                      {y.title ? ` — ${y.title}` : ""}
+                    </a>
+                  </h3>
+                  <div class="meta">
+                    <span>
+                      公開 {days}/25 日{days === 25 && " 完走"}
+                    </span>
+                    <span>記事 {y.articles.length}</span>
+                    <span>
+                      累計ブックマーク <YearTotal articles={y.articles} />
+                    </span>
+                  </div>
                 </div>
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
+      <p>
+        <a href="/ranking">歴代ランキング</a>
+      </p>
+    </>
+  );
+}
+
+export function RankingPage({ articles }: { articles: ArticleWithCount[] }) {
+  const top = rankArticles(articles, 20);
+  const years = [...new Set(articles.map((a) => a.calendar_year))].sort((a, b) => b - a);
+  return (
+    <>
+      <div class="hero">
+        <h1>ランキング</h1>
+        <p class="note">はてなブックマーク数（各記事の最新の取得値）の多い順。未取得の記事は含みません。年によって経過時間が異なるため、単純比較には注意してください。</p>
+      </div>
+      <h2>歴代</h2>
+      {top.length === 0 ? (
+        <p class="muted">まだブックマーク数を取得した記事がありません。</p>
+      ) : (
+        <ol class="rank">
+          {top.map((a) => (
+            <li>
+              <a href={`/${a.calendar_year}/${a.calendar_day}`}>{displayTitle(a)}</a>
+              <span class="muted small">
+                {" "}
+                {a.calendar_year}/12/{a.calendar_day} · {a.bookmark_count} B!
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <h2>年別</h2>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>年</th>
+              <th class="num">記事</th>
+              <th class="num">取得済み</th>
+              <th class="num">合計</th>
+              <th class="num">平均</th>
+              <th class="num">中央値</th>
+              <th>1位</th>
+            </tr>
+          </thead>
+          <tbody>
+            {years.map((y) => {
+              const list = articles.filter((a) => a.calendar_year === y);
+              const cs = countStats(list);
+              const best = rankArticles(list, 1)[0];
+              return (
+                <tr>
+                  <td>
+                    <a href={`/${y}`}>{y}</a>
+                  </td>
+                  <td class="num">{cs.articleCount}</td>
+                  <td class="num">{cs.measuredCount}</td>
+                  <td class="num">{cs.measuredCount ? formatNumber(cs.total) : "—"}</td>
+                  <td class="num">{formatNumber(cs.average)}</td>
+                  <td class="num">{formatNumber(cs.median)}</td>
+                  <td>{best ? <a href={`/${y}/${best.calendar_day}`}>{displayTitle(best)}</a> : "—"}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }

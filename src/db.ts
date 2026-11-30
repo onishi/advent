@@ -243,3 +243,27 @@ export async function publishedYears(db: D1Database): Promise<number[]> {
     .all<{ y: number }>();
   return results.map((r) => r.y);
 }
+
+export async function listAllArticlesWithCount(db: D1Database): Promise<ArticleWithCount[]> {
+  const { results } = await db
+    .prepare(`${WITH_COUNT} ORDER BY a.calendar_year DESC, a.calendar_day`)
+    .all<ArticleWithCount>();
+  return results;
+}
+
+export interface MetricRow {
+  article_id: number;
+  metric_type: string;
+  value: number;
+  observed_at: string;
+  collection_slot: string;
+}
+
+export async function listMetrics(db: D1Database, year?: number): Promise<MetricRow[]> {
+  const sql = `SELECT m.article_id, m.metric_type, m.value, m.observed_at, m.collection_slot
+    FROM article_metrics m JOIN articles a ON a.id = m.article_id
+    ${year ? "WHERE a.calendar_year = ?" : ""} ORDER BY m.article_id, m.observed_at, m.id`;
+  const stmt = db.prepare(sql);
+  const { results } = await (year ? stmt.bind(year) : stmt).all<MetricRow>();
+  return results;
+}

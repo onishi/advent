@@ -11,7 +11,9 @@ import {
   getArticleByDay,
   getCalendar,
   insertArticle,
+  listAllArticlesWithCount,
   listArticlesByYear,
+  listMetrics,
   publishedYears,
   setCalendarTitle,
   updateArticle,
@@ -20,10 +22,21 @@ import {
   type Env,
 } from "./db";
 import { fetchMetadata } from "./metadata";
-import { measureNow } from "./metrics";
+import { measureArticles, measureNow } from "./metrics";
+import { parseBulkInput } from "./bulk";
+import { articlesToCsv, articlesToMarkdown, exportJson } from "./export";
 import { adventDayToday, isValidDay, isValidYear, toJst } from "./time";
 import { normalizeHttpUrl, parseHostList } from "./url";
-import { AdminEditPage, AdminYearPage, valuesFromArticle, type EditValues, type Flash } from "./views/admin";
+import {
+  AdminBulkPage,
+  AdminEditPage,
+  AdminMarkdownPage,
+  AdminYearPage,
+  valuesFromArticle,
+  type BulkResult,
+  type EditValues,
+  type Flash,
+} from "./views/admin";
 import { Layout } from "./views/layout";
 
 type AppEnv = { Bindings: Env; Variables: { adminEmail: string } };
@@ -54,6 +67,9 @@ const FLASH: Record<string, Flash> = {
   metadata_failed: { kind: "error", message: "メタデータの取得に失敗しました。" },
   exists: { kind: "error", message: "その日付には既に記事が登録されています。上書きせず、既存記事の編集画面を開きました。" },
   title: { kind: "info", message: "タイトルを更新しました。" },
+  bulk_metrics: { kind: "info", message: "この年の全記事のブックマーク数を取得しました。" },
+  bulk_partial: { kind: "error", message: "一部の記事でブックマーク数の取得に失敗しました。失敗した記事は既存の値を維持しています。" },
+  bulk_none: { kind: "info", message: "この年には記事がありません。" },
 };
 
 function flashFrom(q: string | undefined): Flash | null {
@@ -144,6 +160,24 @@ admin.post("/calendars/:year", async (c) => {
   return c.redirect(`/admin?year=${year}&m=title`, 303);
 });
 
+type RegisterResult = { ok: true; id: number } | { ok: false; reason: string; existingId?: number };
+
+/** 1 記事を登録する。同日・同 URL の既存登録は上書きしない */
+async function registerArticle(env: Env, year: number, day: number, url: string): Promise<RegisterResult> {
+  const existing = await getArticleByDay(env.DB, year, day);
+  if (existing) return { ok: false, reason: `12月${day}日は登録済みです`, existingId: existing.id };
+  const dup = await findArticleByUrl(env.DB, year, url);
+  if (dup) return { ok: false, reason: `この URL は ${year}年12月${dup.calendar_day}日に登録済みです` };
+  try {
+    const id = await insertArticle(env.DB, { year, day, url });
+    // メタデータ補完は失敗しても登録を妨げない
+    await enrichMetadata(env, id, url, false);
+    return { ok: true, id };
+  } catch (e) {
+    return { ok: false, reason: `保存できませんでした: ${(e as Error).message}` };
+  }
+}
+
 admin.post("/articles", async (c) => {
   const body = await c.req.parseBody();
   const year = Number(body.year);
@@ -153,17 +187,121 @@ admin.post("/articles", async (c) => {
   const back = (msg: string) =>
     page(c, <p class="flash error">{msg} <a href={`/admin?year=${year}`}>戻る</a></p>, "エラー", 400);
   if (!url) return back("URL は http または https で入力してください。");
-  const existing = await getArticleByDay(c.env.DB, year, day);
-  if (existing) return c.redirect(`/admin/articles/${existing.id}?m=exists`, 303);
-  const dup = await findArticleByUrl(c.env.DB, year, url);
-  if (dup) return back(`この URL は ${year}年12月${dup.calendar_day}日に登録済みです。`);
-  const id = await insertArticle(c.env.DB, { year, day, url });
-  // メタデータ補完は失敗しても登録を妨げない
-  await enrichMetadata(c.env, id, url, false);
+  const r = await registerArticle(c.env, year, day, url);
+  if (!r.ok) {
+    if (r.existingId) return c.redirect(`/admin/articles/${r.existingId}?m=exists`, 303);
+    return back(`${r.reason}。`);
+  }
   // 初回計測はレスポンス後に行う
-  const article = await getArticle(c.env.DB, id);
+  const article = await getArticle(c.env.DB, r.id);
   if (article) c.executionCtx.waitUntil(measureNow(c.env.DB, article, new Date(), "initial").catch(() => undefined));
   return c.redirect(`/admin?year=${year}&m=created`, 303);
+});
+
+/** その年の全記事のブックマーク数を一括取得（50 URL ごとに 1 リクエスト） */
+admin.post("/calendars/:year/refresh-metrics", async (c) => {
+  const year = Number(c.req.param("year"));
+  if (!isValidYear(year)) return c.text("不正な年です", 400);
+  const articles = await listArticlesByYear(c.env.DB, year);
+  const now = new Date();
+  const slot = `m:${now.toISOString()}`;
+  const r = await measureArticles(c.env.DB, articles.map((article) => ({ article, slot })), now);
+  const m = r.due === 0 ? "bulk_none" : r.failed === 0 ? "bulk_metrics" : r.saved === 0 ? "metrics_failed" : "bulk_partial";
+  return c.redirect(`/admin?year=${year}&m=${m}`, 303);
+});
+
+admin.get("/bulk", async (c) => {
+  const year = Number(c.req.query("year") ?? toJst(new Date()).year);
+  return page(c, <AdminBulkPage year={isValidYear(year) ? year : toJst(new Date()).year} input="" results={null} />, "一括登録");
+});
+
+admin.post("/bulk", async (c) => {
+  const body = await c.req.parseBody();
+  const year = Number(body.year);
+  const input = String(body.lines ?? "");
+  if (!isValidYear(year)) {
+    return page(c, <AdminBulkPage year={toJst(new Date()).year} input={input} results={null} error="年が不正です。" />, "一括登録", 400);
+  }
+  const lines = parseBulkInput(input);
+  if (lines.length === 0) {
+    return page(c, <AdminBulkPage year={year} input={input} results={null} error="登録する行がありません。" />, "一括登録", 400);
+  }
+  if (lines.length > 25) {
+    return page(c, <AdminBulkPage year={year} input={input} results={null} error="一度に登録できるのは 25 行までです。" />, "一括登録", 400);
+  }
+  const results: BulkResult[] = [];
+  const seenDays = new Set<number>();
+  const created: number[] = [];
+  for (const l of lines) {
+    if (l.error || l.day === null || l.url === null) {
+      results.push({ line: l.line, raw: l.raw, ok: false, message: l.error ?? "不正な行です" });
+      continue;
+    }
+    if (seenDays.has(l.day)) {
+      results.push({ line: l.line, raw: l.raw, ok: false, message: `12月${l.day}日が入力内で重複しています` });
+      continue;
+    }
+    seenDays.add(l.day);
+    const r = await registerArticle(c.env, year, l.day, l.url);
+    if (r.ok) {
+      created.push(r.id);
+      results.push({ line: l.line, raw: l.raw, ok: true, message: `12月${l.day}日に登録しました`, articleId: r.id });
+    } else {
+      results.push({ line: l.line, raw: l.raw, ok: false, message: r.reason, articleId: r.existingId });
+    }
+  }
+  if (created.length > 0) {
+    const now = new Date();
+    const slot = `i:${now.toISOString()}`;
+    const targets = (await listArticlesByYear(c.env.DB, year)).filter((a) => created.includes(a.id));
+    c.executionCtx.waitUntil(measureArticles(c.env.DB, targets.map((article) => ({ article, slot })), now).catch(() => undefined));
+  }
+  const failedInput = results
+    .filter((r) => !r.ok)
+    .map((r) => r.raw)
+    .join("\n");
+  return page(c, <AdminBulkPage year={year} input={failedInput} results={results} />, "一括登録");
+});
+
+function exportYear(q: string | undefined): number | undefined | null {
+  if (!q) return undefined;
+  const y = Number(q);
+  return isValidYear(y) ? y : null;
+}
+
+admin.get("/export.csv", async (c) => {
+  const year = exportYear(c.req.query("year"));
+  if (year === null) return c.text("不正な年です", 400);
+  const all = await listAllArticlesWithCount(c.env.DB);
+  const rows = year ? all.filter((a) => a.calendar_year === year) : all;
+  return c.body(articlesToCsv(rows), 200, {
+    "Content-Type": "text/csv; charset=utf-8",
+    "Content-Disposition": `attachment; filename="advent-${year ?? "all"}.csv"`,
+  });
+});
+
+admin.get("/export.json", async (c) => {
+  const year = exportYear(c.req.query("year"));
+  if (year === null) return c.text("不正な年です", 400);
+  const all = await listAllArticlesWithCount(c.env.DB);
+  const rows = year ? all.filter((a) => a.calendar_year === year) : all;
+  const metrics = await listMetrics(c.env.DB, year);
+  return c.body(JSON.stringify(exportJson(rows, metrics, new Date().toISOString()), null, 2), 200, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Content-Disposition": `attachment; filename="advent-${year ?? "all"}.json"`,
+  });
+});
+
+admin.get("/markdown", async (c) => {
+  const year = Number(c.req.query("year") ?? toJst(new Date()).year);
+  if (!isValidYear(year)) return c.text("不正な年です", 400);
+  const withCounts = c.req.query("counts") === "1";
+  const [articles, cal] = await Promise.all([listArticlesByYear(c.env.DB, year), getCalendar(c.env.DB, year)]);
+  const md = articlesToMarkdown(year, cal?.title ?? null, articles, {
+    siteUrl: (c.env.SITE_URL ?? "").replace(/\/$/, "") || undefined,
+    withCounts,
+  });
+  return page(c, <AdminMarkdownPage year={year} markdown={md} withCounts={withCounts} />, "Markdown");
 });
 
 async function loadArticle(c: { req: { param: (k: string) => string }; env: Env }) {

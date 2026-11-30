@@ -6,6 +6,7 @@ import {
   getCalendar,
   getMetricHistory,
   latestPublishedYear,
+  listAllArticlesWithCount,
   listArticlesByYear,
   listYearStats,
   publishedYears,
@@ -14,7 +15,7 @@ import {
 import { collectScheduled } from "./metrics";
 import { isValidDay, isValidYear, toJst } from "./time";
 import { Layout, SERVICE_NAME } from "./views/layout";
-import { ArchivePage, ArticlePage, CalendarPage, displayTitle, summarize } from "./views/public";
+import { ArchivePage, ArticlePage, CalendarPage, displayTitle, RankingPage, summarize } from "./views/public";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -84,7 +85,11 @@ app.get("/", async (c) => {
 });
 
 app.get("/archive", async (c) => {
-  const years = (await listYearStats(c.env.DB)).filter((y) => y.article_count > 0);
+  const [all, cals] = await Promise.all([listAllArticlesWithCount(c.env.DB), listYearStats(c.env.DB)]);
+  const titles = new Map(cals.map((y) => [y.year, y.title]));
+  const years = [...new Set(all.map((a) => a.calendar_year))]
+    .sort((a, b) => b - a)
+    .map((year) => ({ year, title: titles.get(year) ?? null, articles: all.filter((a) => a.calendar_year === year) }));
   const base = siteUrl(c.env);
   c.header("Cache-Control", "public, max-age=60");
   return c.html(
@@ -96,6 +101,23 @@ app.get("/archive", async (c) => {
       }}
     >
       <ArchivePage years={years} />
+    </Layout>,
+  );
+});
+
+app.get("/ranking", async (c) => {
+  const all = await listAllArticlesWithCount(c.env.DB);
+  const base = siteUrl(c.env);
+  c.header("Cache-Control", "public, max-age=60");
+  return c.html(
+    <Layout
+      seo={{
+        title: `ランキング | ${SERVICE_NAME}`,
+        description: "はてなブックマーク数の歴代・年別ランキング",
+        canonical: base ? `${base}/ranking` : undefined,
+      }}
+    >
+      <RankingPage articles={all} />
     </Layout>,
   );
 });

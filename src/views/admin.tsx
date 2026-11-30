@@ -16,16 +16,21 @@ export function FlashBox({ flash }: { flash?: Flash | null }) {
   );
 }
 
-function MetricsStatus({ a }: { a: ArticleWithCount }) {
+function MetricsStatus({ a, compact }: { a: ArticleWithCount; compact?: boolean }) {
   return (
     <>
       {a.bookmark_count === null ? <span class="muted">未取得</span> : <b>{a.bookmark_count}</b>}
       <div class="small muted">最終成功 {formatJst(a.bookmark_observed_at)}</div>
-      {a.metrics_error && (
-        <div class="small err">
-          失敗: {a.metrics_error}（{formatJst(a.metrics_attempted_at)}）
-        </div>
-      )}
+      {a.metrics_error &&
+        (compact ? (
+          <div class="small err" title={a.metrics_error}>
+            取得失敗 {formatJst(a.metrics_attempted_at)}
+          </div>
+        ) : (
+          <div class="small err">
+            失敗: {a.metrics_error}（{formatJst(a.metrics_attempted_at)}）
+          </div>
+        ))}
     </>
   );
 }
@@ -107,6 +112,25 @@ export function AdminYearPage(props: {
         </a>
       </div>
 
+      <div class="row" style="justify-content:flex-start;margin-bottom:16px;align-items:center">
+        <form method="post" action={`/admin/calendars/${props.year}/refresh-metrics`} class="shrink">
+          <button class="btn" type="submit">
+            全記事のブックマーク数を一括取得
+          </button>
+        </form>
+        <a class="btn shrink" href={`/admin/bulk?year=${props.year}`}>
+          一括登録
+        </a>
+        <a class="btn shrink" href={`/admin/markdown?year=${props.year}`}>
+          まとめ Markdown
+        </a>
+        <span class="shrink small">
+          エクスポート: <a href={`/admin/export.csv?year=${props.year}`}>CSV</a> /{" "}
+          <a href={`/admin/export.json?year=${props.year}`}>JSON</a> /{" "}
+          <a href="/admin/export.json">全年 JSON</a>
+        </span>
+      </div>
+
       <form method="post" action={`/admin/calendars/${props.year}`} class="row" style="margin-bottom:16px">
         <label>
           カレンダーのタイトル（任意）
@@ -142,10 +166,14 @@ export function AdminYearPage(props: {
                         <div class="small muted" style="word-break:break-all">
                           {a.url}
                         </div>
-                        {a.metadata_error && <div class="small err">メタデータ: {a.metadata_error}</div>}
+                        {a.metadata_error && (
+                          <div class="small err" title={a.metadata_error}>
+                            メタデータ取得失敗
+                          </div>
+                        )}
                       </td>
                       <td class="num">
-                        <MetricsStatus a={a} />
+                        <MetricsStatus a={a} compact />
                       </td>
                       <td>
                         <a class="btn" href={`/admin/articles/${a.id}`}>
@@ -324,6 +352,109 @@ export function AdminEditPage(props: {
           </div>
         </form>
       </section>
+    </>
+  );
+}
+
+export interface BulkResult {
+  line: number;
+  raw: string;
+  ok: boolean;
+  message: string;
+  articleId?: number;
+}
+
+export function AdminBulkPage(props: { year: number; input: string; results: BulkResult[] | null; error?: string }) {
+  const okCount = props.results?.filter((r) => r.ok).length ?? 0;
+  return (
+    <>
+      <p class="small">
+        <a href={`/admin?year=${props.year}`}>← {props.year} 年の一覧</a>
+      </p>
+      <h1 style="font-size:22px">過去記事の一括登録</h1>
+      {props.error && <FlashBox flash={{ kind: "error", message: props.error }} />}
+      {props.results && (
+        <section class="panel">
+          <h2 style="margin-top:0">
+            結果: {okCount} 件登録 / {props.results.length - okCount} 件スキップ
+          </h2>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>行</th>
+                  <th>入力</th>
+                  <th>結果</th>
+                </tr>
+              </thead>
+              <tbody>
+                {props.results.map((r) => (
+                  <tr>
+                    <td>{r.line}</td>
+                    <td style="word-break:break-all">{r.raw}</td>
+                    <td class={r.ok ? "" : "err"}>
+                      {r.message}
+                      {r.articleId && (
+                        <>
+                          {" "}
+                          <a href={`/admin/articles/${r.articleId}`}>編集</a>
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {okCount > 0 && <p class="small muted">ブックマーク数はまとめて取得しています。少し待ってから一覧を確認してください。</p>}
+        </section>
+      )}
+      <section class="panel">
+        <form method="post" action="/admin/bulk" class="stack">
+          <label class="shrink">
+            年
+            <input type="number" name="year" value={String(props.year)} min="2000" max="2100" required style="width:7em" />
+          </label>
+          <label>
+            1 行に「日 URL」（最大 25 行。区切りは空白・タブ・カンマ。日は 1 / 12/1 / 2025-12-01 の形式）
+            <textarea name="lines" rows={12} required placeholder={"1 https://example.com/entry/1\n2 https://example.com/entry/2"}>
+              {props.input}
+            </textarea>
+          </label>
+          <p class="small muted" style="margin:0">
+            登録済みの日付や URL は上書きせずスキップします。スキップした行は再入力用に残ります。
+          </p>
+          <div>
+            <button class="btn primary" type="submit">
+              一括登録
+            </button>
+          </div>
+        </form>
+      </section>
+    </>
+  );
+}
+
+export function AdminMarkdownPage(props: { year: number; markdown: string; withCounts: boolean }) {
+  return (
+    <>
+      <p class="small">
+        <a href={`/admin?year=${props.year}`}>← {props.year} 年の一覧</a>
+      </p>
+      <h1 style="font-size:22px">{props.year} 年のまとめ Markdown</h1>
+      <p class="small">
+        {props.withCounts ? (
+          <a href={`/admin/markdown?year=${props.year}`}>ブックマーク数なし</a>
+        ) : (
+          <a href={`/admin/markdown?year=${props.year}&counts=1`}>ブックマーク数を付ける</a>
+        )}
+      </p>
+      <label>
+        <span class="sr">Markdown</span>
+        <textarea rows={30} readonly style="font-family:ui-monospace,monospace;font-size:13px">
+          {props.markdown}
+        </textarea>
+      </label>
     </>
   );
 }
