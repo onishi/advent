@@ -97,14 +97,14 @@ export function CalendarGrid(props: { year: number; articles: ArticleWithCount[]
           const today = state === "today" ? " today" : "";
           if (a) {
             const lvl = heatLevel(a.bookmark_count);
-            const count = a.bookmark_count === null ? "未取得" : `${a.bookmark_count} B!`;
+            const count = a.bookmark_count ?? "未取得";
             const stars = a.star_count ?? "未取得";
             return (
               <li class={`cell filled heat-${lvl}${today}`}>
                 <a href={`/${props.year}/${day}`} aria-label={`12月${day}日: ${displayTitle(a)}（ブックマーク ${count}、はてなスター ${stars}）`}>
                   <span class="d">{day}</span>
                   <span class="t">{displayTitle(a)}</span>
-                  <span class="c">{count}<br />★ {stars}</span>
+                  <span class="c">B! {count} / ★ {stars}</span>
                 </a>
               </li>
             );

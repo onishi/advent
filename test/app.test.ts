@@ -103,7 +103,7 @@ describe("記事の登録・編集・削除", () => {
     expect(a?.bookmark_count).toBe(7);
     const top = await (await req("/2026")).text();
     expect(top).toContain("Title of /a");
-    expect(top).toContain("7 B!");
+    expect(top).toContain('class="c">B! 7 / ★ 4</span>');
   });
 
   it("メタデータも反響も取得失敗しても登録できる", async () => {
