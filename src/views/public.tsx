@@ -1,7 +1,7 @@
 import type { ArticleWithCount, MetricPoint } from "../db";
 import { dayState, formatJst } from "../time";
 import { hatenaEntryUrl, urlLabel } from "../url";
-import { countStats, formatNumber, rankArticles } from "../stats";
+import { countStats, formatChars, formatNumber, rankArticles, totalChars } from "../stats";
 import { MetricChart, type ChartView } from "./chart";
 
 export const DAYS = Array.from({ length: 25 }, (_, i) => i + 1);
@@ -51,6 +51,18 @@ function BookmarkTotal({ s }: { s: Pick<Summary, "articleCount" | "measuredCount
   );
 }
 
+/** 合計文字数。文字数のある記事がなければ出さない */
+function CharTotal({ articles }: { articles: ArticleWithCount[] }) {
+  const { counted, total } = totalChars(articles);
+  if (counted === 0) return null;
+  return (
+    <span>
+      合計 <b>{formatChars(total)}</b>
+      {counted < articles.length && <span class="small">（未取得 {articles.length - counted} 件を除く）</span>}
+    </span>
+  );
+}
+
 export function StatsBar({ s, articles }: { s: Summary; articles: ArticleWithCount[] }) {
   const cs = countStats(articles);
   const pct = Math.round((s.publishedDays / 25) * 100);
@@ -71,6 +83,7 @@ export function StatsBar({ s, articles }: { s: Summary; articles: ArticleWithCou
             平均 <b>{formatNumber(cs.average)}</b> / 中央値 <b>{formatNumber(cs.median)}</b>
           </span>
         )}
+        <CharTotal articles={articles} />
       </div>
       <div
         class="progress"
@@ -99,12 +112,14 @@ export function CalendarGrid(props: { year: number; articles: ArticleWithCount[]
             const lvl = heatLevel(a.bookmark_count);
             const count = a.bookmark_count ?? "未取得";
             const stars = a.star_count ?? "未取得";
+            const chars = a.character_count === null ? "" : `、${formatChars(a.character_count)}`;
             return (
               <li class={`cell filled heat-${lvl}${today}`}>
-                <a href={`/${props.year}/${day}`} aria-label={`12月${day}日: ${displayTitle(a)}（ブックマーク ${count}、はてなスター ${stars}）`}>
+                <a href={`/${props.year}/${day}`} aria-label={`12月${day}日: ${displayTitle(a)}（ブックマーク ${count}、はてなスター ${stars}${chars}）`}>
                   <span class="d">{day}</span>
                   <span class="t">{displayTitle(a)}</span>
                   <span class="c">B! {count} / ★ {stars}</span>
+                  {a.character_count !== null && <span class="w">{formatChars(a.character_count)}</span>}
                 </a>
               </li>
             );
@@ -157,6 +172,7 @@ export function ArticleCards({ year, articles }: { year: number; articles: Artic
               <a href={`/${year}/${a.calendar_day}`}>12/{a.calendar_day}</a>
               <span>{a.bookmark_count === null ? "ブックマーク未取得" : `${a.bookmark_count} B!`}</span>
               <span>★ {a.star_count ?? "未取得"}</span>
+              {a.character_count !== null && <span>{formatChars(a.character_count)}</span>}
             </div>
             <h3>
               <a href={a.url} rel="noopener">
@@ -231,6 +247,7 @@ export function TopArticles({ articles }: { articles: ArticleWithCount[] }) {
             <span class="muted small">
               {" "}
               12/{a.calendar_day} · {a.bookmark_count} B!
+              {a.character_count !== null && ` · ${formatChars(a.character_count)}`}
             </span>
           </li>
         ))}
@@ -280,6 +297,7 @@ export function ArchivePage({ years }: { years: { year: number; title: string | 
                     <span>
                       累計ブックマーク <YearTotal articles={y.articles} />
                     </span>
+                    <CharTotal articles={y.articles} />
                   </div>
                 </div>
               </li>
@@ -314,6 +332,7 @@ export function RankingPage({ articles }: { articles: ArticleWithCount[] }) {
               <span class="muted small">
                 {" "}
                 {a.calendar_year}/12/{a.calendar_day} · {a.bookmark_count} B!
+                {a.character_count !== null && ` · ${formatChars(a.character_count)}`}
               </span>
             </li>
           ))}
@@ -330,6 +349,7 @@ export function RankingPage({ articles }: { articles: ArticleWithCount[] }) {
               <th class="num">合計</th>
               <th class="num">平均</th>
               <th class="num">中央値</th>
+              <th class="num">合計文字数</th>
               <th>1位</th>
             </tr>
           </thead>
@@ -338,6 +358,7 @@ export function RankingPage({ articles }: { articles: ArticleWithCount[] }) {
               const list = articles.filter((a) => a.calendar_year === y);
               const cs = countStats(list);
               const best = rankArticles(list, 1)[0];
+              const chars = totalChars(list);
               return (
                 <tr>
                   <td>
@@ -348,6 +369,7 @@ export function RankingPage({ articles }: { articles: ArticleWithCount[] }) {
                   <td class="num">{cs.measuredCount ? formatNumber(cs.total) : "—"}</td>
                   <td class="num">{formatNumber(cs.average)}</td>
                   <td class="num">{formatNumber(cs.median)}</td>
+                  <td class="num">{chars.counted ? formatChars(chars.total) : "—"}</td>
                   <td>{best ? <a href={`/${y}/${best.calendar_day}`}>{displayTitle(best)}</a> : "—"}</td>
                 </tr>
               );
@@ -418,7 +440,7 @@ export function ArticlePage(props: {
               {a.character_count !== null && (
                 <>
                   <dt>文字数</dt>
-                  <dd>{a.character_count.toLocaleString("ja-JP")} 字</dd>
+                  <dd>{formatChars(a.character_count)}</dd>
                 </>
               )}
             </dl>

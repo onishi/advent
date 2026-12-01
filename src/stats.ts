@@ -43,3 +43,14 @@ export function formatNumber(v: number | null, digits = 1): string {
   if (v === null) return "—";
   return Number.isInteger(v) ? v.toLocaleString("ja-JP") : v.toLocaleString("ja-JP", { maximumFractionDigits: digits });
 }
+
+/** 文字数の表示（例: 1,234字） */
+export function formatChars(n: number): string {
+  return `${n.toLocaleString("ja-JP")}字`;
+}
+
+/** 文字数を取得済みの記事だけで合計する */
+export function totalChars(articles: Pick<ArticleWithCount, "character_count">[]): { counted: number; total: number } {
+  const values = articles.map((a) => a.character_count).filter((v): v is number => v !== null);
+  return { counted: values.length, total: values.reduce((s, v) => s + v, 0) };
+}
