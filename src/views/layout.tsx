@@ -49,6 +49,9 @@ footer.site{border-top:1px solid var(--line);padding:16px 0 32px;color:var(--mut
 .progress{height:8px;background:var(--surface-2);border-radius:999px;overflow:hidden;margin:4px 0 20px}
 .progress span{display:block;height:100%;background:var(--accent);border-radius:999px}
 .badge{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--accent);color:var(--accent-ink);vertical-align:middle}
+.view-switch{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.view-switch a{padding:6px 12px;border:1px solid var(--line);border-radius:8px;color:var(--text);font-size:14px;text-decoration:none}
+.view-switch a[aria-current]{border-color:var(--accent);background:var(--accent);color:var(--accent-ink);font-weight:700}
 .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;list-style:none;padding:0;margin:0}
 .cell{position:relative;aspect-ratio:1/1;border-radius:10px;border:1px solid var(--line);background:var(--surface);overflow:hidden}
 .cell > a,.cell > div{display:flex;flex-direction:column;height:100%;padding:6px 7px;color:inherit;text-decoration:none}

@@ -70,6 +70,7 @@ async function renderYear(c: any, year: number, isTop: boolean, fallback: boolea
         title={cal?.title ?? null}
         articles={articles}
         now={now}
+        view={c.req.query("view") === "list" ? "list" : "panel"}
         isTop={isTop}
         fallbackNote={fallback ? `${toJst(now).year}年のカレンダーは12月に始まります。直近の ${year} 年を表示しています。` : undefined}
         prevYear={prevYear}

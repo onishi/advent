@@ -174,6 +174,7 @@ export function CalendarPage(props: {
   title: string | null;
   articles: ArticleWithCount[];
   now: Date;
+  view: "panel" | "list";
   isTop: boolean;
   fallbackNote?: string;
   prevYear: number | null;
@@ -192,16 +193,26 @@ export function CalendarPage(props: {
         {props.fallbackNote && <p class="note">{props.fallbackNote}</p>}
       </div>
       <StatsBar s={summarize(props.articles)} articles={props.articles} />
-      <CalendarGrid year={props.year} articles={props.articles} now={props.now} />
+      <nav class="view-switch" aria-label="カレンダーの表示形式">
+        <a href={props.isTop ? "/" : `/${props.year}`} aria-current={props.view === "panel" ? "true" : undefined}>
+          パネル表示
+        </a>
+        <a href="?view=list" aria-current={props.view === "list" ? "true" : undefined}>
+          リスト表示
+        </a>
+      </nav>
+      {props.view === "panel" ? (
+        <CalendarGrid year={props.year} articles={props.articles} now={props.now} />
+      ) : (
+        <ArticleCards year={props.year} articles={props.articles} />
+      )}
       <TopArticles articles={props.articles} />
-      <h2>記事一覧</h2>
-      <ArticleCards year={props.year} articles={props.articles} />
       <nav class="daynav" aria-label="年の移動">
-        <span>{props.prevYear && <a href={`/${props.prevYear}`}>← {props.prevYear}</a>}</span>
+        <span>{props.prevYear && <a href={`/${props.prevYear}${props.view === "list" ? "?view=list" : ""}`}>← {props.prevYear}</a>}</span>
         <span>
           <a href="/archive">過去のカレンダー</a> · <a href="/ranking">ランキング</a>
         </span>
-        <span>{props.nextYear && <a href={`/${props.nextYear}`}>{props.nextYear} →</a>}</span>
+        <span>{props.nextYear && <a href={`/${props.nextYear}${props.view === "list" ? "?view=list" : ""}`}>{props.nextYear} →</a>}</span>
       </nav>
     </>
   );
