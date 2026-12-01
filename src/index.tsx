@@ -52,6 +52,7 @@ async function renderYear(c: any, year: number) {
     publishedYears(env.DB, true),
   ]);
   const s = summarize(articles);
+  const title = cal?.title || `onishi アドベントカレンダー ${year}`;
   const prevYear = years.find((y) => y < year) ?? null;
   const nextYear = [...years].reverse().find((y) => y > year) ?? null;
   const base = siteUrl(env);
@@ -59,7 +60,7 @@ async function renderYear(c: any, year: number) {
   return c.html(
     <Layout
       seo={{
-        title: `${year} | ${SERVICE_NAME}`,
+        title,
         description: `${year}年12月1日〜25日に書いたブログ記事のアドベントカレンダー（${s.publishedDays}/25 日公開）`,
         canonical: base ? `${base}/${year}` : undefined,
         image: articles.find((a) => a.image_url)?.image_url ?? null,
@@ -67,7 +68,7 @@ async function renderYear(c: any, year: number) {
     >
       <CalendarPage
         year={year}
-        title={cal?.title ?? null}
+        title={title}
         articles={articles}
         now={now}
         view={c.req.query("view") === "list" ? "list" : "panel"}

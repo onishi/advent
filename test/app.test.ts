@@ -136,6 +136,7 @@ describe("記事の登録・編集・削除", () => {
     expect((await post(path, settings)).status).toBe(303);
     const initialForm = await (await req("/admin?year=2026&day=1")).text();
     expect(initialForm).toMatch(/<option value="private" selected="">非公開/);
+    expect(initialForm).toContain(`href="${settings.draft_url}" rel="noreferrer">下書き</a>`);
     const form = await (await req("/admin?year=2026&day=2")).text();
     expect(form).toContain('name="idea"');
     expect(form).toContain(`>${settings.idea}</td>`);
@@ -147,6 +148,7 @@ describe("記事の登録・編集・削除", () => {
     expect(article?.star_count).toBe(4);
     const listing = await (await req("/admin?year=2026")).text();
     expect(listing).toContain(`href="/admin/articles/${article!.id}">記事の編集</a>`);
+    expect(listing).toContain(`href="${settings.draft_url}" rel="noreferrer">下書き</a>`);
     const edit = await (await req(`/admin/articles/${article!.id}`)).text();
     expect(edit).toContain('name="title"');
     expect(edit).toContain('name="description"');
@@ -363,6 +365,8 @@ describe("公開画面", () => {
     await E.DB.prepare("UPDATE articles SET is_public = 1").run();
     const html = await (await req("/2026")).text();
     expect((html.match(/class="cell /g) ?? []).length).toBe(25);
+    expect(html).toContain("<title>onishi アドベントカレンダー 2026</title>");
+    expect(html).toContain("<h1>onishi アドベントカレンダー 2026</h1>");
     expect(html).not.toContain("<script>alert(1)</script>");
     expect(html).toContain("&lt;script&gt;");
     expect(html).toContain("未取得");

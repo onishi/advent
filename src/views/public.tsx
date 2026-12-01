@@ -189,7 +189,7 @@ export function ArticleCards({ year, articles }: { year: number; articles: Artic
 
 export function CalendarPage(props: {
   year: number;
-  title: string | null;
+  title: string;
   articles: ArticleWithCount[];
   now: Date;
   view: "panel" | "list";
@@ -205,7 +205,7 @@ export function CalendarPage(props: {
             ★
           </span>
         </div>
-        <h1>{props.title || "onishi advent calendar"}</h1>
+        <h1>{props.title}</h1>
       </div>
       <StatsBar s={summarize(props.articles)} articles={props.articles} />
       <nav class="view-switch" aria-label="カレンダーの表示形式">

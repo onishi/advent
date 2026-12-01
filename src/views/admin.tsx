@@ -153,6 +153,7 @@ export function AdminYearPage(props: {
             <tr>
               <th>日</th>
               <th>ネタ</th>
+              <th>下書き</th>
               <th>記事</th>
               <th>公開設定</th>
               <th class="num">B!</th>
@@ -164,12 +165,14 @@ export function AdminYearPage(props: {
           <tbody>
             {DAYS.map((d) => {
               const a = byDay.get(d);
+              const draftUrl = settingsByDay.get(d)?.draft_url;
               return (
                 <tr>
                   <td>
                     <b>{d}</b>
                   </td>
                   <td style="overflow-wrap:anywhere">{settingsByDay.get(d)?.idea || "—"}</td>
+                  <td>{draftUrl ? <a href={draftUrl} rel="noreferrer">下書き</a> : "—"}</td>
                   {a ? (
                     <>
                       <td>
