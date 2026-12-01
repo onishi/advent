@@ -5,12 +5,20 @@
   --heat-1:#e3efe6; --heat-2:#c3dfcb; --heat-3:#94c6a3; --heat-4:#5c9f73; --heat-5:#2f6b45;
   --heat-ink-strong:#ffffff;
 }
+.public-theme{
+  --bg:#f5f8fc; --surface-2:#eaf0f7; --text:#192637; --muted:#526174; --line:#d7e0eb;
+  --accent:#205eac; --focus:#205eac; --chart-star:#7950a0;
+}
 @media (prefers-color-scheme: dark){
   :root{
     --bg:#15171a; --surface:#1d2024; --surface-2:#262a2f; --text:#ece8e1; --muted:#a59f95; --line:#33373d;
     --accent:#e07a6a; --accent-ink:#15171a; --link:#8cc4f0; --focus:#fb923c;
     --heat-1:#1f3326; --heat-2:#264a32; --heat-3:#2f6640; --heat-4:#3d8a55; --heat-5:#5fb87b;
     --heat-ink-strong:#0d1410;
+  }
+  .public-theme{
+    --bg:#111a26; --surface:#192535; --surface-2:#233146; --text:#e9eff8; --muted:#a9b9cd; --line:#35465c;
+    --accent:#81b6ff; --focus:#81b6ff; --chart-star:#d1aaff;
   }
 }
 *{box-sizing:border-box}
@@ -71,6 +79,8 @@ h2{font-size:20px;margin:40px 0 12px}
 .thumb{aspect-ratio:1/1;background:var(--surface-2);overflow:hidden}
 @media (min-width:600px){.card{grid-template-columns:200px 1fr}.card .thumb{aspect-ratio:1.91/1}}
 .article-hero .thumb{aspect-ratio:1.91/1}
+.article-image-link{display:block}
+.article-image-link:focus-visible{outline-offset:-3px}
 .thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .thumb.empty{display:flex;align-items:center;justify-content:center;color:var(--muted);font-weight:700;font-size:28px}
 .card .body{padding:12px 14px}
@@ -101,10 +111,10 @@ h2{font-size:20px;margin:40px 0 12px}
 .chart .axis{stroke:var(--line)}
 .chart .line{stroke:var(--accent);fill:none;stroke-width:2}
 .chart .pt{fill:var(--accent)}
-.chart .star .line{stroke:var(--link);stroke-dasharray:6 3}
-.chart .star .pt{fill:var(--link)}
+.chart .star .line{stroke:var(--chart-star,var(--link));stroke-dasharray:6 3}
+.chart .star .pt{fill:var(--chart-star,var(--link))}
 .chart .bookmark text,.chart-legend .bookmark{fill:var(--accent);color:var(--accent)}
-.chart .star text,.chart-legend .star{fill:var(--link);color:var(--link)}
+.chart .star text,.chart-legend .star{fill:var(--chart-star,var(--link));color:var(--chart-star,var(--link))}
 .chart-legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0;padding:0;list-style:none;font-size:14px}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}

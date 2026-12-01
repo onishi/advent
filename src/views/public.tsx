@@ -267,20 +267,20 @@ export function ArchivePage({ years }: { years: { year: number; title: string | 
         <ul class="cards">
           {years.map((y) => {
             const days = new Set(y.articles.map((a) => a.calendar_day)).size;
+            const title = y.title?.trim();
+            const year = String(y.year);
             return (
               <li class="card card-single">
                 <div class="body">
                   <h3>
                     <a href={`/${y.year}`}>
-                      {y.year}
-                      {y.title ? ` — ${y.title}` : ""}
+                      {title?.includes(year) ? title : title ? `${year} — ${title}` : year}
                     </a>
                   </h3>
                   <div class="meta">
                     <span>
                       公開 {days}/25 日{days === 25 && " 完走"}
                     </span>
-                    <span>記事 {y.articles.length}</span>
                     <span>
                       累計ブックマーク <YearTotal articles={y.articles} />
                     </span>
@@ -391,9 +391,9 @@ export function ArticlePage(props: {
       ) : (
         <article class="article-hero">
           {a.image_url && (
-            <div class="thumb">
+            <a class="thumb article-image-link" href={a.url} rel="noopener" aria-label={`記事を読む: ${displayTitle(a)}`}>
               <img src={a.image_url} alt="" decoding="async" referrerpolicy="no-referrer" />
-            </div>
+            </a>
           )}
           <div class="body">
             <div class="muted small">

@@ -40,7 +40,7 @@ export function Layout(props: { seo: Seo; children: Child; admin?: boolean }) {
           <link rel="icon" type="image/png" sizes="512x512" href="/assets/favicon-512.png" />
           <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png" />
         </head>
-        <body>
+        <body class={props.admin ? "admin-theme" : "public-theme"}>
           <header class="site">
             <div class="wrap">
               <a class="brand" href={props.admin ? "/admin" : "/"}>
