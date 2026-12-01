@@ -148,7 +148,8 @@ describe("記事の登録・編集・削除", () => {
     expect(article?.star_count).toBe(4);
     const listing = await (await req("/admin?year=2026")).text();
     expect(listing).toContain(`href="/admin/articles/${article!.id}">記事の編集</a>`);
-    expect(listing).toContain(`href="${settings.draft_url}" rel="noreferrer">下書き</a>`);
+    expect(listing).toContain(url);
+    expect(listing).not.toContain(`href="${settings.draft_url}"`);
     const edit = await (await req(`/admin/articles/${article!.id}`)).text();
     expect(edit).toContain('name="title"');
     expect(edit).toContain('name="description"');
