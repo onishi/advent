@@ -1,4 +1,4 @@
-import type { ArticleWithCount, DaySettings } from "../db";
+import type { ArticleWithCount, DaySettings, Idea } from "../db";
 import { formatJst } from "../time";
 import { DAYS, displayTitle } from "./public";
 
@@ -40,6 +40,7 @@ export function AdminYearPage(props: {
   years: number[];
   articles: ArticleWithCount[];
   settings: DaySettings[];
+  ideas: Idea[];
   calendarTitle: string | null;
   defaultDay: number;
   flash?: Flash | null;
@@ -92,6 +93,8 @@ export function AdminYearPage(props: {
           <div><button class="btn primary" type="submit">保存</button></div>
         </form>
       </section>
+
+      <IdeaBook ideas={props.ideas} year={year} defaultDay={defaultDay} settingsByDay={settingsByDay} />
 
       <div class="row" style="align-items:center;margin-bottom:12px">
         <h2 style="margin:0">{props.year} 年</h2>
@@ -154,6 +157,7 @@ export function AdminYearPage(props: {
               <th>公開設定</th>
               <th class="num">B!</th>
               <th class="num">★</th>
+              <th class="num">文字数</th>
               <th>操作</th>
             </tr>
           </thead>
@@ -184,6 +188,7 @@ export function AdminYearPage(props: {
                         <MetricsStatus a={a} compact />
                       </td>
                       <td class="num">{a.star_count ?? "未取得"}</td>
+                      <td class="num">{a.character_count === null ? "未取得" : a.character_count.toLocaleString("ja-JP")}</td>
                       <td>
                         <a class="btn" href={`/admin/articles/${a.id}`}>記事の編集</a>
                       </td>
@@ -192,6 +197,7 @@ export function AdminYearPage(props: {
                     <>
                       <td class="muted">{settingsByDay.has(d) ? "記事URL未登録・設定あり" : "未登録"}</td>
                       <td>{settingsByDay.get(d)?.is_public === 0 ? "非公開" : "—"}</td>
+                      <td />
                       <td />
                       <td />
                       <td><a class="btn" href={`/admin?year=${year}&day=${d}#day-form`}>この日の設定</a></td>
@@ -204,6 +210,54 @@ export function AdminYearPage(props: {
         </table>
       </div>
     </>
+  );
+}
+
+/** 日付を決めていないネタ。年をまたいで共通で、割り当てるとネタ帳から消える */
+function IdeaBook(props: { ideas: Idea[]; year: number; defaultDay: number; settingsByDay: Map<number, DaySettings> }) {
+  const { year } = props;
+  return (
+    <section class="panel" id="ideas" aria-labelledby="ideas-h">
+      <h2 id="ideas-h" style="margin-top:0">ネタ帳</h2>
+      <p class="small muted">日付を決めていないネタ（年をまたいで共通）。日付に割り当てるとネタ帳から消えます。その日に既にネタがあれば、そのネタはネタ帳に戻ります。</p>
+      <form method="post" action="/admin/ideas" class="row">
+        <input type="hidden" name="year" value={String(year)} />
+        <label>
+          <span class="sr">新しいネタ</span>
+          <input type="text" name="body" maxlength={2000} required placeholder="新しいネタ" />
+        </label>
+        <button class="btn shrink" type="submit">追加</button>
+      </form>
+      {props.ideas.length === 0 ? (
+        <p class="small muted">ネタはまだありません。</p>
+      ) : (
+        <ul class="stack" style="list-style:none;padding:0;margin:12px 0 0">
+          {props.ideas.map((idea) => (
+            <li class="row" style="align-items:center">
+              <span style="overflow-wrap:anywhere">{idea.body}</span>
+              <form method="post" action={`/admin/ideas/${idea.id}/assign`} class="row shrink" style="flex:0 0 auto">
+                <input type="hidden" name="year" value={String(year)} />
+                <label class="shrink">
+                  <span class="sr">割り当てる日付</span>
+                  <select name="day">
+                    {DAYS.map((day) => (
+                      <option value={String(day)} selected={day === props.defaultDay}>
+                        {year}/12/{day}{props.settingsByDay.get(day)?.idea ? "（ネタあり）" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button class="btn shrink" type="submit">割り当て</button>
+              </form>
+              <form method="post" action={`/admin/ideas/${idea.id}/delete`} class="shrink">
+                <input type="hidden" name="year" value={String(year)} />
+                <button class="btn shrink" type="submit">削除</button>
+              </form>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

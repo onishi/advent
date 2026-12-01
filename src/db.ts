@@ -42,6 +42,46 @@ export async function saveDaySettings(
   return results[1]?.results[0]?.id ?? null;
 }
 
+export interface Idea {
+  id: number;
+  body: string;
+  created_at: string;
+}
+
+export async function listIdeas(db: D1Database): Promise<Idea[]> {
+  const { results } = await db.prepare("SELECT id, body, created_at FROM ideas ORDER BY id DESC").all<Idea>();
+  return results;
+}
+
+export async function getIdea(db: D1Database, id: number): Promise<Idea | null> {
+  return db.prepare("SELECT id, body, created_at FROM ideas WHERE id = ?").bind(id).first<Idea>();
+}
+
+export async function addIdea(db: D1Database, body: string): Promise<void> {
+  await db.prepare("INSERT INTO ideas (body, created_at) VALUES (?, ?)").bind(body, now()).run();
+}
+
+export async function deleteIdea(db: D1Database, id: number): Promise<void> {
+  await db.prepare("DELETE FROM ideas WHERE id = ?").bind(id).run();
+}
+
+/**
+ * ネタ帳のネタをその日のネタにして、ネタ帳から消す。
+ * その日に既にネタがあれば、消さずにネタ帳へ戻す（入れ替え）。
+ */
+export async function assignIdea(db: D1Database, idea: Idea, year: number, day: number): Promise<void> {
+  const ts = now();
+  await db.batch([
+    db.prepare(`INSERT INTO ideas (body, created_at)
+      SELECT idea, ? FROM day_settings WHERE year = ? AND day = ? AND idea <> ''`).bind(ts, year, day),
+    // 新しく day_settings を作るときの公開設定は、記事があればそれに合わせ、なければ非公開
+    db.prepare(`INSERT INTO day_settings (year, day, idea, is_public)
+      VALUES (?, ?, ?, COALESCE((SELECT is_public FROM articles WHERE calendar_year = ? AND calendar_day = ?), 0))
+      ON CONFLICT(year, day) DO UPDATE SET idea = excluded.idea`).bind(year, day, idea.body, year, day),
+    db.prepare("DELETE FROM ideas WHERE id = ?").bind(idea.id),
+  ]);
+}
+
 export interface Article {
   is_public: number;
   id: number;

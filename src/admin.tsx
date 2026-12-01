@@ -18,6 +18,11 @@ import {
   listMetrics,
   publishedYears,
   setArticleVisibility,
+  addIdea,
+  assignIdea,
+  deleteIdea,
+  getIdea,
+  listIdeas,
   setCalendarTitle,
   updateArticle,
   type ArticlePatch,
@@ -75,6 +80,10 @@ const FLASH: Record<string, Flash> = {
   bulk_metrics: { kind: "info", message: "この年の全記事のブックマーク数を取得しました。" },
   bulk_partial: { kind: "error", message: "一部の記事でブックマーク数の取得に失敗しました。失敗した記事は既存の値を維持しています。" },
   bulk_none: { kind: "info", message: "この年には記事がありません。" },
+  idea_added: { kind: "info", message: "ネタ帳に追加しました。" },
+  idea_assigned: { kind: "info", message: "ネタを割り当てました。" },
+  idea_swapped: { kind: "info", message: "ネタを割り当て、その日にあったネタをネタ帳に戻しました。" },
+  idea_deleted: { kind: "info", message: "ネタ帳から削除しました。" },
 };
 
 function flashFrom(q: string | undefined): Flash | null {
@@ -132,11 +141,12 @@ admin.get("/", async (c) => {
   const thisYear = toJst(now).year;
   const qYear = Number(c.req.query("year") ?? thisYear);
   const year = isValidYear(qYear) ? qYear : thisYear;
-  const [articles, cal, years, settings] = await Promise.all([
+  const [articles, cal, years, settings, ideas] = await Promise.all([
     listArticlesByYear(c.env.DB, year),
     getCalendar(c.env.DB, year),
     publishedYears(c.env.DB),
     listDaySettings(c.env.DB, year),
+    listIdeas(c.env.DB),
   ]);
   const yearOptions = [...new Set([thisYear, year, ...years])].sort((a, b) => b - a);
   const todayDay = adventDayToday(now, year);
@@ -151,6 +161,7 @@ admin.get("/", async (c) => {
       years={yearOptions}
       articles={articles}
       settings={settings}
+      ideas={ideas}
       calendarTitle={cal?.title ?? null}
       defaultDay={defaultDay}
       flash={flashFrom(c.req.query("m"))}
@@ -192,6 +203,38 @@ admin.post("/days/:year/:day", async (c) => {
     if (created) c.executionCtx.waitUntil(measureNow(c.env.DB, created, new Date(), "initial").catch(() => undefined));
   }
   return c.redirect(`/admin?year=${year}&day=${day}&m=updated#day-form`, 303);
+});
+
+/** ネタ帳の操作後は、操作していた年の管理画面のネタ帳に戻る */
+function ideasBack(body: Record<string, unknown>, m: string): string {
+  const year = Number(body.year);
+  return `/admin?${isValidYear(year) ? `year=${year}&` : ""}m=${m}#ideas`;
+}
+
+admin.post("/ideas", async (c) => {
+  const body = await c.req.parseBody();
+  const text = String(body.body ?? "").replace(/\s*[\r\n]+\s*/g, " ").trim();
+  if (!text || text.length > 2000) return c.text("ネタは1〜2000文字で入力してください", 400);
+  await addIdea(c.env.DB, text);
+  return c.redirect(ideasBack(body, "idea_added"), 303);
+});
+
+admin.post("/ideas/:id/assign", async (c) => {
+  const idea = await getIdea(c.env.DB, Number(c.req.param("id")));
+  if (!idea) return c.notFound();
+  const body = await c.req.parseBody();
+  const year = Number(body.year);
+  const day = Number(body.day);
+  if (!isValidYear(year) || !isValidDay(day)) return c.text("年または日付が不正です", 400);
+  const hadIdea = (await listDaySettings(c.env.DB, year)).some((s) => s.day === day && s.idea !== "");
+  await assignIdea(c.env.DB, idea, year, day);
+  return c.redirect(`/admin?year=${year}&day=${day}&m=${hadIdea ? "idea_swapped" : "idea_assigned"}#day-form`, 303);
+});
+
+admin.post("/ideas/:id/delete", async (c) => {
+  const body = await c.req.parseBody();
+  await deleteIdea(c.env.DB, Number(c.req.param("id")));
+  return c.redirect(ideasBack(body, "idea_deleted"), 303);
 });
 
 admin.post("/calendars/:year", async (c) => {

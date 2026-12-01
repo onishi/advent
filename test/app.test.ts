@@ -63,7 +63,7 @@ function post(path: string, data: Record<string, string>, host = ORIGIN) {
 }
 
 beforeEach(async () => {
-  await E.DB.exec("DELETE FROM article_metrics; DELETE FROM articles; DELETE FROM calendars;");
+  await E.DB.exec("DELETE FROM article_metrics; DELETE FROM articles; DELETE FROM calendars; DELETE FROM ideas;");
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -90,6 +90,42 @@ describe("管理画面の認可", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("X-Robots-Tag")).toContain("noindex");
     expect(await res.text()).toContain('name="robots" content="noindex');
+  });
+});
+
+describe("ネタ帳", () => {
+  const ideaIds = async () =>
+    (await E.DB.prepare("SELECT id, body FROM ideas ORDER BY id").all<{ id: number; body: string }>()).results;
+  const dayIdea = (day: number) =>
+    E.DB.prepare("SELECT idea, is_public FROM day_settings WHERE year = 2026 AND day = ?").bind(day).first<{ idea: string; is_public: number }>();
+
+  it("追加・割り当て（既存ネタとの入れ替え）・削除", async () => {
+    await E.DB.prepare("DELETE FROM day_settings WHERE year = 2026 AND day IN (20, 21)").run();
+    expect((await post("/admin/ideas", { body: "ネタA\n続き", year: "2026" })).headers.get("location")).toBe("/admin?year=2026&m=idea_added#ideas");
+    await post("/admin/ideas", { body: "ネタB", year: "2026" });
+    expect((await post("/admin/ideas", { body: "  ", year: "2026" })).status).toBe(400);
+    const [a, b] = await ideaIds();
+    expect(a.body).toBe("ネタA 続き");
+    expect(await (await req("/admin?year=2026")).text()).toContain("ネタB");
+
+    // 空いている日に割り当てるとネタ帳から消え、記事がなければ非公開で作られる
+    const r1 = await post(`/admin/ideas/${a.id}/assign`, { year: "2026", day: "20" });
+    expect(r1.headers.get("location")).toBe("/admin?year=2026&day=20&m=idea_assigned#day-form");
+    expect(await dayIdea(20)).toEqual({ idea: "ネタA 続き", is_public: 0 });
+    expect((await ideaIds()).map((i) => i.body)).toEqual(["ネタB"]);
+
+    // ネタがある日に割り当てると、元のネタはネタ帳に戻る
+    const r2 = await post(`/admin/ideas/${b.id}/assign`, { year: "2026", day: "20" });
+    expect(r2.headers.get("location")).toContain("m=idea_swapped");
+    expect((await dayIdea(20))?.idea).toBe("ネタB");
+    const rest = await ideaIds();
+    expect(rest.map((i) => i.body)).toEqual(["ネタA 続き"]);
+
+    expect((await post(`/admin/ideas/${b.id}/assign`, { year: "2026", day: "21" })).status).toBe(404);
+    expect((await post(`/admin/ideas/${rest[0].id}/assign`, { year: "2026", day: "26" })).status).toBe(400);
+    await post(`/admin/ideas/${rest[0].id}/delete`, { year: "2026" });
+    expect(await ideaIds()).toEqual([]);
+    expect(await (await req("/2026")).text()).not.toContain("ネタ");
   });
 });
 
@@ -154,6 +190,9 @@ describe("記事の登録・編集・削除", () => {
     const top = await (await req("/2026")).text();
     expect(top).toContain("Title of /a");
     expect(top).toContain('class="c">B! 7 / ★ 4</span>');
+    expect(top).toContain('<span class="w">5字</span>');
+    expect(await (await req("/2026?view=list")).text()).toContain("合計 <b>5字</b>");
+    expect(await (await req("/admin?year=2026")).text()).toContain('<td class="num">5</td>');
     const details = await (await req("/2026/1")).text();
     expect(details).toContain('<g class="bookmark">');
     expect(details).toContain('<g class="star">');
