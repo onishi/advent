@@ -98,7 +98,8 @@ describe("記事の登録・編集・削除", () => {
     const settings = { idea: "private-idea-marker", draft_url: "https://draft.example/private-marker", visibility: "private" };
     expect((await post(path, settings)).status).toBe(303);
     const form = await (await req("/admin?year=2026&day=2")).text();
-    expect(form).toContain(settings.idea);
+    expect(form).toContain('name="idea"');
+    expect(form).toContain(`>${settings.idea}</td>`);
     expect(form).toContain(settings.draft_url);
     mockFetch();
     const url = "https://blog.example.com/private-article";

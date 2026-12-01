@@ -76,7 +76,7 @@ export function AdminYearPage(props: {
           {current && <a class="small" href={`/admin/articles/${current.id}`}>記事URL・メタデータを編集</a>}
           <label>
             ネタ（管理用）
-            <textarea name="idea" maxlength={2000} rows={3}>{settings?.idea ?? ""}</textarea>
+            <input type="text" name="idea" maxlength={2000} value={(settings?.idea ?? "").replace(/\s*[\r\n]+\s*/g, " ")} />
           </label>
           <label>
             下書きURL（管理用）
@@ -149,6 +149,7 @@ export function AdminYearPage(props: {
           <thead>
             <tr>
               <th>日</th>
+              <th>ネタ</th>
               <th>記事</th>
               <th>公開設定</th>
               <th class="num">B!</th>
@@ -164,6 +165,7 @@ export function AdminYearPage(props: {
                   <td>
                     <b>{d}</b>
                   </td>
+                  <td style="overflow-wrap:anywhere">{settingsByDay.get(d)?.idea || "—"}</td>
                   {a ? (
                     <>
                       <td>
@@ -183,8 +185,7 @@ export function AdminYearPage(props: {
                       </td>
                       <td class="num">{a.star_count ?? "未取得"}</td>
                       <td>
-                        <a class="btn" href={`/admin?year=${year}&day=${d}#day-form`}>この日の設定</a>
-                        {" "}<a class="btn" href={`/admin/articles/${a.id}`}>記事を編集</a>
+                        <a class="btn" href={`/admin?year=${year}&day=${d}#day-form`}>記事の編集</a>
                       </td>
                     </>
                   ) : (
@@ -193,7 +194,7 @@ export function AdminYearPage(props: {
                       <td>{settingsByDay.get(d)?.is_public === 0 ? "非公開" : "—"}</td>
                       <td />
                       <td />
-                      <td><a class="btn" href={`/admin?year=${year}&day=${d}#day-form`}>この日の記事を登録</a></td>
+                      <td><a class="btn" href={`/admin?year=${year}&day=${d}#day-form`}>この日の設定</a></td>
                     </>
                   )}
                 </tr>

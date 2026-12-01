@@ -173,7 +173,7 @@ admin.post("/days/:year/:day", async (c) => {
   const url = !article && rawUrl ? normalizeHttpUrl(rawUrl) : null;
   if (!article && rawUrl && !url) return fail("記事URLは http または https で入力してください。");
   if (url && await findArticleByUrl(c.env.DB, year, url)) return fail("このURLは登録済みです。");
-  const idea = String(body.idea ?? "").trim();
+  const idea = String(body.idea ?? "").replace(/\s*[\r\n]+\s*/g, " ").trim();
   if (idea.length > 2000) return fail("ネタは2000文字以内で入力してください。");
   const isPublic = body.visibility === "public" ? 1 : 0;
   let id: number | null;
