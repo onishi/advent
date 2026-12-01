@@ -177,8 +177,6 @@ export function CalendarPage(props: {
   articles: ArticleWithCount[];
   now: Date;
   view: "panel" | "list";
-  isTop: boolean;
-  fallbackNote?: string;
   prevYear: number | null;
   nextYear: number | null;
 }) {
@@ -192,11 +190,10 @@ export function CalendarPage(props: {
           </span>
         </div>
         <h1>{props.title || "onishi advent calendar"}</h1>
-        {props.fallbackNote && <p class="note">{props.fallbackNote}</p>}
       </div>
       <StatsBar s={summarize(props.articles)} articles={props.articles} />
       <nav class="view-switch" aria-label="カレンダーの表示形式">
-        <a href={props.isTop ? "/" : `/${props.year}`} aria-current={props.view === "panel" ? "true" : undefined}>
+        <a href={`/${props.year}`} aria-current={props.view === "panel" ? "true" : undefined}>
           パネル表示
         </a>
         <a href="?view=list" aria-current={props.view === "list" ? "true" : undefined}>

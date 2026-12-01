@@ -33,17 +33,17 @@ app.route("/admin", admin);
 app.get("/robots.txt", (c) => c.text("User-agent: *\nDisallow: /admin\n"));
 
 /** トップページで表示する年を決める */
-export async function resolveTopYear(db: D1Database, now: Date): Promise<{ year: number; fallback: boolean }> {
+export async function resolveTopYear(db: D1Database, now: Date): Promise<number> {
   const j = toJst(now);
-  if (j.month === 12) return { year: j.year, fallback: false };
+  if (j.month === 12) return j.year;
   const cal = await listArticlesByYear(db, j.year, true);
-  if (cal.length > 0) return { year: j.year, fallback: false };
+  if (cal.length > 0) return j.year;
   const latest = await latestPublishedYear(db);
-  if (latest !== null && latest < j.year) return { year: latest, fallback: true };
-  return { year: j.year, fallback: false };
+  if (latest !== null && latest < j.year) return latest;
+  return j.year;
 }
 
-async function renderYear(c: any, year: number, isTop: boolean, fallback: boolean) {
+async function renderYear(c: any, year: number) {
   const env = c.env as Env;
   const now = new Date();
   const [articles, cal, years] = await Promise.all([
@@ -59,9 +59,9 @@ async function renderYear(c: any, year: number, isTop: boolean, fallback: boolea
   return c.html(
     <Layout
       seo={{
-        title: isTop ? `${SERVICE_NAME} ${year}` : `${year} | ${SERVICE_NAME}`,
+        title: `${year} | ${SERVICE_NAME}`,
         description: `${year}年12月1日〜25日に書いたブログ記事のアドベントカレンダー（${s.publishedDays}/25 日公開）`,
-        canonical: base ? `${base}/${isTop && !fallback ? "" : year}` : undefined,
+        canonical: base ? `${base}/${year}` : undefined,
         image: articles.find((a) => a.image_url)?.image_url ?? null,
       }}
     >
@@ -71,8 +71,6 @@ async function renderYear(c: any, year: number, isTop: boolean, fallback: boolea
         articles={articles}
         now={now}
         view={c.req.query("view") === "list" ? "list" : "panel"}
-        isTop={isTop}
-        fallbackNote={fallback ? `${toJst(now).year}年のカレンダーは12月に始まります。直近の ${year} 年を表示しています。` : undefined}
         prevYear={prevYear}
         nextYear={nextYear}
       />
@@ -80,9 +78,12 @@ async function renderYear(c: any, year: number, isTop: boolean, fallback: boolea
   );
 }
 
+/** トップは表示対象の年のカレンダーへ一時リダイレクトする（年が変わると行き先も変わるため 302） */
 app.get("/", async (c) => {
-  const { year, fallback } = await resolveTopYear(c.env.DB, new Date());
-  return renderYear(c, year, true, fallback);
+  const year = await resolveTopYear(c.env.DB, new Date());
+  const query = new URL(c.req.url).search;
+  c.header("Cache-Control", "no-store");
+  return c.redirect(`/${year}${query}`, 302);
 });
 
 app.get("/archive", async (c) => {
@@ -126,7 +127,7 @@ app.get("/ranking", async (c) => {
 app.get("/:year{[0-9]{4}}", async (c) => {
   const year = Number(c.req.param("year"));
   if (!isValidYear(year)) return c.notFound();
-  return renderYear(c, year, false, false);
+  return renderYear(c, year);
 });
 
 app.get("/:year{[0-9]{4}}/:day{[0-9]{1,2}}", async (c) => {

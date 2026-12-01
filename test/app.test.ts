@@ -115,7 +115,7 @@ describe("記事の登録・編集・削除", () => {
     expect(edit).toContain('name="title"');
     expect(edit).toContain('name="description"');
     expect((await req("/2026/2")).status).toBe(404);
-    for (const publicPath of ["/", "/2026", "/2026?view=list", "/archive", "/ranking"]) {
+    for (const publicPath of ["/2026", "/2026?view=list", "/archive", "/ranking"]) {
       const html = await (await req(publicPath)).text();
       expect(html).not.toContain("private-article");
       expect(html).not.toContain(settings.idea);
@@ -305,12 +305,17 @@ describe("定期計測", () => {
 describe("公開画面", () => {
   it("12 月は当年の空カレンダーを表示", async () => {
     await insertArticle(E.DB, { year: 2025, day: 1, url: "https://blog.example.com/m" });
-    expect(await resolveTopYear(E.DB, new Date("2026-11-30T15:00:00Z"))).toEqual({ year: 2026, fallback: false });
+    expect(await resolveTopYear(E.DB, new Date("2026-11-30T15:00:00Z"))).toBe(2026);
+  });
+  it("トップは表示対象の年へリダイレクトし、クエリを引き継ぐ", async () => {
+    const res = await req("/?view=list");
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe(`/${await resolveTopYear(E.DB, new Date())}?view=list`);
   });
   it("1〜11 月で当年が無ければ直近の公開年", async () => {
     await insertArticle(E.DB, { year: 2025, day: 1, url: "https://blog.example.com/m" });
     await E.DB.prepare("UPDATE articles SET is_public = 1").run();
-    expect(await resolveTopYear(E.DB, new Date("2026-06-01T00:00:00Z"))).toEqual({ year: 2025, fallback: true });
+    expect(await resolveTopYear(E.DB, new Date("2026-06-01T00:00:00Z"))).toBe(2025);
   });
   it("25 マス、アーカイブ、昨年同日リンク、未取得表示", async () => {
     await insertArticle(E.DB, { year: 2025, day: 3, url: "https://blog.example.com/n" });
