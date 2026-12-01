@@ -320,6 +320,7 @@ export function AdminEditPage(props: {
       </form>
 
       <section class="panel">
+        <form id="refresh-metadata" method="post" action={`/admin/articles/${a.id}/refresh-metadata`} />
         <form method="post" action={`/admin/articles/${a.id}`} class="stack">
           <div class="row">
             <label class="shrink">
@@ -337,10 +338,16 @@ export function AdminEditPage(props: {
               </select>
             </label>
           </div>
-          <label>
-            URL
-            <input type="url" name="url" value={v.url} required />
-          </label>
+          <div class="row">
+            <label>
+              URL
+              <input type="url" name="url" value={v.url} required />
+            </label>
+            <button class="btn shrink" type="submit" form="refresh-metadata"
+              title="登録済みのURLからタイトル・概要・OGP画像・文字数を再取得して上書き">
+              URLから再取得（上書き）
+            </button>
+          </div>
           {props.needsHistoryChoice && (
             <fieldset class="flash error">
               <legend>URL が変わります。既存の反響履歴（{props.metricCount} 件）をどうしますか？</legend>
@@ -410,11 +417,6 @@ export function AdminEditPage(props: {
           <form method="post" action={`/admin/articles/${a.id}/refresh-metrics`} class="shrink">
             <button class="btn" type="submit">
               ブックマーク数を今すぐ取得
-            </button>
-          </form>
-          <form method="post" action={`/admin/articles/${a.id}/refresh-metadata`} class="shrink">
-            <button class="btn" type="submit">
-              タイトル・概要・OGP画像・文字数を再取得（上書き）
             </button>
           </form>
         </div>

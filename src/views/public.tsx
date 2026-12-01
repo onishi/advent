@@ -72,9 +72,6 @@ export function StatsBar({ s, articles }: { s: Summary; articles: ArticleWithCou
           公開 <b>{s.publishedDays}</b>/25 日 {s.publishedDays === 25 && <span class="badge">完走</span>}
         </span>
         <span>
-          記事 <b>{s.articleCount}</b>
-        </span>
-        <span>
           累計ブックマーク <BookmarkTotal s={s} />
         </span>
         {cs.measuredCount >= 2 && (
