@@ -66,20 +66,18 @@ export async function deleteIdea(db: D1Database, id: number): Promise<void> {
 }
 
 /**
- * ネタ帳のネタをその日のネタにして、ネタ帳から消す。
- * その日に既にネタがあれば、消さずにネタ帳へ戻す（入れ替え）。
+ * ネタが空の日に割り当て、書き込めた場合だけネタ帳から消す。
  */
-export async function assignIdea(db: D1Database, idea: Idea, year: number, day: number): Promise<void> {
-  const ts = now();
-  await db.batch([
-    db.prepare(`INSERT INTO ideas (body, created_at)
-      SELECT idea, ? FROM day_settings WHERE year = ? AND day = ? AND idea <> ''`).bind(ts, year, day),
+export async function assignIdea(db: D1Database, ideaId: number, year: number, day: number): Promise<boolean> {
+  const [assignment] = await db.batch([
     // 新しく day_settings を作るときの公開設定は、記事があればそれに合わせ、なければ非公開
     db.prepare(`INSERT INTO day_settings (year, day, idea, is_public)
-      VALUES (?, ?, ?, COALESCE((SELECT is_public FROM articles WHERE calendar_year = ? AND calendar_day = ?), 0))
-      ON CONFLICT(year, day) DO UPDATE SET idea = excluded.idea`).bind(year, day, idea.body, year, day),
-    db.prepare("DELETE FROM ideas WHERE id = ?").bind(idea.id),
+      SELECT ?, ?, body, COALESCE((SELECT is_public FROM articles WHERE calendar_year = ? AND calendar_day = ?), 0)
+      FROM ideas WHERE id = ?
+      ON CONFLICT(year, day) DO UPDATE SET idea = excluded.idea WHERE day_settings.idea = ''`).bind(year, day, year, day, ideaId),
+    db.prepare("DELETE FROM ideas WHERE id = ? AND changes() = 1").bind(ideaId),
   ]);
+  return assignment.meta.changes === 1;
 }
 
 export interface Article {

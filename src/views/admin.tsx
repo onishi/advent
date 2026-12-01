@@ -68,6 +68,10 @@ export function AdminYearPage(props: {
           </label>
           <button class="btn shrink" type="submit">日付を変更</button>
         </form>
+        <nav class="daynav mt-12 mb-12" aria-label="日付の移動">
+          <span>{defaultDay > 1 && <a href={`/admin?year=${year}&day=${defaultDay - 1}#day-form`}>← 前の日（12/{defaultDay - 1}）</a>}</span>
+          <span>{defaultDay < 25 && <a href={`/admin?year=${year}&day=${defaultDay + 1}#day-form`}>次の日（12/{defaultDay + 1}） →</a>}</span>
+        </nav>
         <form method="post" action={`/admin/days/${year}/${defaultDay}`} class="stack">
           {current && <input type="hidden" name="article_id" value={String(current.id)} />}
           <label>
@@ -94,7 +98,6 @@ export function AdminYearPage(props: {
         </form>
       </section>
 
-      <IdeaBook ideas={props.ideas} year={year} defaultDay={defaultDay} settingsByDay={settingsByDay} />
 
       <div class="row items-center mb-12">
         <h2 class="m-0">{props.year} 年</h2>
@@ -216,6 +219,7 @@ export function AdminYearPage(props: {
           </tbody>
         </table>
       </div>
+      <IdeaBook ideas={props.ideas} year={year} defaultDay={defaultDay} settingsByDay={settingsByDay} />
     </>
   );
 }
@@ -223,10 +227,11 @@ export function AdminYearPage(props: {
 /** 日付を決めていないネタ。年をまたいで共通で、割り当てるとネタ帳から消える */
 function IdeaBook(props: { ideas: Idea[]; year: number; defaultDay: number; settingsByDay: Map<number, DaySettings> }) {
   const { year } = props;
+  const availableDays = DAYS.filter((day) => !props.settingsByDay.get(day)?.idea);
   return (
-    <section class="panel" id="ideas" aria-labelledby="ideas-h">
+    <section class="panel mt-24" id="ideas" aria-labelledby="ideas-h">
       <h2 id="ideas-h" class="mt-0">ネタ帳</h2>
-      <p class="small muted">日付を決めていないネタ（年をまたいで共通）。日付に割り当てるとネタ帳から消えます。その日に既にネタがあれば、そのネタはネタ帳に戻ります。</p>
+      <p class="small muted">日付を決めていないネタ（年をまたいで共通）。ネタのない日に割り当てるとネタ帳から消えます。</p>
       <form method="post" action="/admin/ideas" class="row">
         <input type="hidden" name="year" value={String(year)} />
         <label>
@@ -235,6 +240,7 @@ function IdeaBook(props: { ideas: Idea[]; year: number; defaultDay: number; sett
         </label>
         <button class="btn shrink" type="submit">追加</button>
       </form>
+      {props.ideas.length > 0 && availableDays.length === 0 && <p class="small muted">割り当てられる日がありません。</p>}
       {props.ideas.length === 0 ? (
         <p class="small muted">ネタはまだありません。</p>
       ) : (
@@ -242,20 +248,20 @@ function IdeaBook(props: { ideas: Idea[]; year: number; defaultDay: number; sett
           {props.ideas.map((idea) => (
             <li class="row items-center">
               <span class="wrap-anywhere">{idea.body}</span>
-              <form method="post" action={`/admin/ideas/${idea.id}/assign`} class="row shrink">
+              {availableDays.length > 0 && <form method="post" action={`/admin/ideas/${idea.id}/assign`} class="row shrink">
                 <input type="hidden" name="year" value={String(year)} />
                 <label class="shrink">
                   <span class="sr">割り当てる日付</span>
                   <select name="day">
-                    {DAYS.map((day) => (
+                    {availableDays.map((day) => (
                       <option value={String(day)} selected={day === props.defaultDay}>
-                        {year}/12/{day}{props.settingsByDay.get(day)?.idea ? "（ネタあり）" : ""}
+                        {year}/12/{day}
                       </option>
                     ))}
                   </select>
                 </label>
                 <button class="btn shrink" type="submit">割り当て</button>
-              </form>
+              </form>}
               <form method="post" action={`/admin/ideas/${idea.id}/delete`} class="shrink">
                 <input type="hidden" name="year" value={String(year)} />
                 <button class="btn shrink" type="submit">削除</button>

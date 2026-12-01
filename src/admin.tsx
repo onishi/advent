@@ -82,7 +82,7 @@ const FLASH: Record<string, Flash> = {
   bulk_none: { kind: "info", message: "この年には記事がありません。" },
   idea_added: { kind: "info", message: "ネタ帳に追加しました。" },
   idea_assigned: { kind: "info", message: "ネタを割り当てました。" },
-  idea_swapped: { kind: "info", message: "ネタを割り当て、その日にあったネタをネタ帳に戻しました。" },
+  idea_unavailable: { kind: "error", message: "割り当てできませんでした。ネタ帳と日付の空きを確認してください。" },
   idea_deleted: { kind: "info", message: "ネタ帳から削除しました。" },
 };
 
@@ -226,9 +226,10 @@ admin.post("/ideas/:id/assign", async (c) => {
   const year = Number(body.year);
   const day = Number(body.day);
   if (!isValidYear(year) || !isValidDay(day)) return c.text("年または日付が不正です", 400);
-  const hadIdea = (await listDaySettings(c.env.DB, year)).some((s) => s.day === day && s.idea !== "");
-  await assignIdea(c.env.DB, idea, year, day);
-  return c.redirect(`/admin?year=${year}&day=${day}&m=${hadIdea ? "idea_swapped" : "idea_assigned"}#day-form`, 303);
+  if (!(await assignIdea(c.env.DB, idea.id, year, day))) {
+    return c.redirect(ideasBack(body, "idea_unavailable"), 303);
+  }
+  return c.redirect(`/admin?year=${year}&day=${day}&m=idea_assigned#day-form`, 303);
 });
 
 admin.post("/ideas/:id/delete", async (c) => {
