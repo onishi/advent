@@ -6,7 +6,7 @@ import {
   type Article,
 } from "./db";
 import type { FetchFn } from "./fetcher";
-import { fetchBookmarkCounts } from "./hatena";
+import { fetchBookmarkCounts, fetchStarCounts } from "./hatena";
 import { dailySlot, hourlySlot } from "./time";
 
 const FRESH_PERIOD_MS = 7 * 24 * 60 * 60 * 1000;
@@ -28,7 +28,7 @@ export interface CollectSummary {
  * 記事のブックマーク数を取得して保存する。
  * 成功時のみ履歴を追加し、失敗時は既存の値を残したままエラーを記録する。
  */
-export async function measureArticles(
+async function measureBookmarks(
   db: D1Database,
   targets: { article: Article; slot: string }[],
   now: Date,
@@ -58,13 +58,41 @@ export async function measureArticles(
   return { due: targets.length, saved, failed };
 }
 
+type Target = { article: Article; slot: string };
+
+async function measureStars(db: D1Database, targets: Target[], now: Date, fetchFn?: FetchFn): Promise<void> {
+  const starUrl = (article: Article) => article.canonical_url ?? article.url;
+  const counts = await fetchStarCounts(targets.map(({ article }) => starUrl(article)), fetchFn);
+  const observedAt = now.toISOString();
+  for (const { article, slot } of targets) {
+    const value = counts.get(starUrl(article));
+    if (value !== undefined) await recordMetric(db, { articleId: article.id, type: "star", value, observedAt, slot });
+  }
+}
+
+export async function measureArticles(db: D1Database, targets: Target[], now: Date, fetchFn?: FetchFn): Promise<CollectSummary> {
+  const [bookmarks] = await Promise.all([
+    measureBookmarks(db, targets, now, fetchFn),
+    measureStars(db, targets, now, fetchFn),
+  ]);
+  return bookmarks;
+}
+
 /** 定期計測。登録済み記事の反響を測るだけで、記事の探索や登録はしない */
 export async function collectScheduled(db: D1Database, now: Date, fetchFn?: FetchFn): Promise<CollectSummary> {
   const articles = await listAllArticles(db);
   const withSlot = articles.map((article) => ({ article, slot: slotFor(article, now) }));
-  const done = await existingSlots(db, [...new Set(withSlot.map((w) => w.slot))]);
-  const due = withSlot.filter((w) => !done.has(`${w.article.id}|${w.slot}`));
-  return measureArticles(db, due, now, fetchFn);
+  const slots = [...new Set(withSlot.map((w) => w.slot))];
+  const [bookmarkDone, starDone] = await Promise.all([
+    existingSlots(db, slots),
+    existingSlots(db, slots, "star"),
+  ]);
+  const pending = (done: Set<string>) => withSlot.filter((w) => !done.has(`${w.article.id}|${w.slot}`));
+  const [bookmarks] = await Promise.all([
+    measureBookmarks(db, pending(bookmarkDone), now, fetchFn),
+    measureStars(db, pending(starDone), now, fetchFn),
+  ]);
+  return bookmarks;
 }
 
 /** 手動・初回計測用。スロットは呼び出しごとに一意 */

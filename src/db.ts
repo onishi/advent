@@ -31,6 +31,7 @@ export interface Article {
 export interface ArticleWithCount extends Article {
   bookmark_count: number | null;
   bookmark_observed_at: string | null;
+  star_count: number | null;
 }
 
 export interface MetricPoint {
@@ -58,7 +59,9 @@ const WITH_COUNT = `
     (SELECT m.value FROM article_metrics m WHERE m.article_id = a.id AND m.metric_type = 'bookmark'
       ORDER BY m.observed_at DESC, m.id DESC LIMIT 1) AS bookmark_count,
     (SELECT m.observed_at FROM article_metrics m WHERE m.article_id = a.id AND m.metric_type = 'bookmark'
-      ORDER BY m.observed_at DESC, m.id DESC LIMIT 1) AS bookmark_observed_at
+      ORDER BY m.observed_at DESC, m.id DESC LIMIT 1) AS bookmark_observed_at,
+    (SELECT m.value FROM article_metrics m WHERE m.article_id = a.id AND m.metric_type = 'star'
+      ORDER BY m.observed_at DESC, m.id DESC LIMIT 1) AS star_count
   FROM articles a`;
 
 export async function getCalendar(db: D1Database, year: number): Promise<Calendar | null> {
@@ -198,14 +201,14 @@ export async function recordMetric(
   return (r.meta.changes ?? 0) > 0;
 }
 
-export async function existingSlots(db: D1Database, slots: string[]): Promise<Set<string>> {
+export async function existingSlots(db: D1Database, slots: string[], type: "bookmark" | "star" = "bookmark"): Promise<Set<string>> {
   if (slots.length === 0) return new Set();
   const { results } = await db
     .prepare(
       `SELECT article_id || '|' || collection_slot AS k FROM article_metrics
-       WHERE metric_type = 'bookmark' AND collection_slot IN (${slots.map(() => "?").join(",")})`,
+       WHERE metric_type = ? AND collection_slot IN (${slots.map(() => "?").join(",")})`,
     )
-    .bind(...slots)
+    .bind(type, ...slots)
     .all<{ k: string }>();
   return new Set(results.map((r) => r.k));
 }

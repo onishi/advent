@@ -98,12 +98,13 @@ export function CalendarGrid(props: { year: number; articles: ArticleWithCount[]
           if (a) {
             const lvl = heatLevel(a.bookmark_count);
             const count = a.bookmark_count === null ? "未取得" : `${a.bookmark_count} B!`;
+            const stars = a.star_count ?? "未取得";
             return (
               <li class={`cell filled heat-${lvl}${today}`}>
-                <a href={`/${props.year}/${day}`} aria-label={`12月${day}日: ${displayTitle(a)}（ブックマーク ${count}）`}>
+                <a href={`/${props.year}/${day}`} aria-label={`12月${day}日: ${displayTitle(a)}（ブックマーク ${count}、はてなスター ${stars}）`}>
                   <span class="d">{day}</span>
                   <span class="t">{displayTitle(a)}</span>
-                  <span class="c">{count}</span>
+                  <span class="c">{count}<br />★ {stars}</span>
                 </a>
               </li>
             );
@@ -155,6 +156,7 @@ export function ArticleCards({ year, articles }: { year: number; articles: Artic
             <div class="meta">
               <a href={`/${year}/${a.calendar_day}`}>12/{a.calendar_day}</a>
               <span>{a.bookmark_count === null ? "ブックマーク未取得" : `${a.bookmark_count} B!`}</span>
+              <span>★ {a.star_count ?? "未取得"}</span>
             </div>
             <h3>
               <a href={a.url} rel="noopener">
@@ -405,8 +407,10 @@ export function ArticlePage(props: {
                   コメントを見る
                 </a>
               </dd>
-              <dt>最終取得</dt>
+              <dt>ブックマーク最終取得</dt>
               <dd>{formatJst(a.bookmark_observed_at)}</dd>
+              <dt>はてなスター</dt>
+              <dd>{a.star_count === null ? "未取得" : <b>★ {a.star_count}</b>}</dd>
               {a.published_at && (
                 <>
                   <dt>ブログ公開</dt>

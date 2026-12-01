@@ -13,7 +13,7 @@ const BLOG_HTML = (title: string) =>
   `<html><head><title>${title}</title><meta property="og:image" content="https://blog.example.com/ogp.png">` +
   `<meta name="description" content="desc"></head><body></body></html>`;
 
-/** 外部通信のモック。はてブ API と記事ページだけ応答する */
+/** 外部通信のモック。はてな API と記事ページに応答する */
 function mockFetch(counts: Record<string, number> | "fail" = {}) {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (input: any) => {
     const url = String(input instanceof Request ? input.url : input);
@@ -23,6 +23,15 @@ function mockFetch(counts: Record<string, number> | "fail" = {}) {
       const body: Record<string, number> = {};
       for (const q of u.searchParams.getAll("url")) body[q] = counts[q] ?? 0;
       return Response.json(body);
+    }
+    if (url.startsWith("https://s.hatena.com/entry.json")) {
+      if (counts === "fail") return new Response("error", { status: 503 });
+      const uri = new URL(url).searchParams.get("uri");
+      return Response.json({ entries: [{
+        uri,
+        stars: [{ name: "yellow" }],
+        colored_stars: [{ color: "green", stars: [{ name: "colored", count: 3 }] }],
+      }] });
     }
     if (url.startsWith("https://blog.example.com/")) {
       return new Response(BLOG_HTML(`Title of ${new URL(url).pathname}`), {
@@ -196,9 +205,13 @@ describe("定期計測", () => {
 
     const f1 = mockFetch({ "https://blog.example.com/k": 10, "https://blog.example.com/old": 50 });
     expect(await collectScheduled(E.DB, now)).toMatchObject({ due: 2, saved: 2, failed: 0 });
-    expect(f1).toHaveBeenCalledTimes(1); // 2 件をまとめて 1 リクエスト
+    expect(f1).toHaveBeenCalledTimes(2); // 各 API に 2 URL ずつまとめる
+    expect((await getArticleByDay(E.DB, 2026, 1))?.star_count).toBe(4);
+    expect((await getArticleByDay(E.DB, 2025, 1))?.star_count).toBe(0);
     // 同じ時間枠の再実行では何もしない
     expect(await collectScheduled(E.DB, new Date("2026-12-03T00:40:00Z"))).toMatchObject({ due: 0 });
+
+    expect(f1).toHaveBeenCalledTimes(2);
 
     // 次の時間枠: 新しい記事（毎時）だけが対象。過去年は日次なので対象外
     vi.restoreAllMocks();
@@ -206,6 +219,7 @@ describe("定期計測", () => {
     const r = await collectScheduled(E.DB, new Date("2026-12-03T01:17:00Z"));
     expect(r).toMatchObject({ due: 1, failed: 1 });
     expect((await getArticleByDay(E.DB, 2026, 1))?.bookmark_count).toBe(10);
+    expect((await getArticleByDay(E.DB, 2026, 1))?.star_count).toBe(4);
 
     vi.restoreAllMocks();
     mockFetch({ "https://blog.example.com/k": 8 });

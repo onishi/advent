@@ -76,3 +76,47 @@ export async function fetchBookmarkCounts(
   }
   return { counts, errors };
 }
+
+// https://developer.hatena.ne.jp/ja/documents/star/apis/entry/
+function sumStars(stars: unknown): number {
+  if (!Array.isArray(stars)) throw new Error("不正なスター一覧");
+  return stars.reduce((sum: number, star: { name?: unknown; count?: number }) => {
+    const count = star?.count ?? 1;
+    if (typeof star?.name !== "string" || !Number.isSafeInteger(count) || count < 1) {
+      throw new Error("不正なスター数");
+    }
+    return sum + count;
+  }, 0);
+}
+
+export async function fetchStarCounts(urls: string[], fetchFn: FetchFn = defaultFetch): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  for (const chunk of chunkUrls([...new Set(urls)])) {
+    const query = new URLSearchParams(chunk.map((url) => ["uri", url]));
+    try {
+      const response = await fetchFn(`https://s.hatena.com/entry.json?${query}`, {
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!response.ok) continue;
+      const body = await response.json() as {
+        entries?: { uri: string; stars?: unknown; colored_stars?: { stars: unknown }[] }[];
+        error?: unknown;
+        errors?: unknown;
+      };
+      if (body.error || body.errors || !Array.isArray(body.entries)) continue;
+      const entries = new Map(body.entries.map((entry) => [entry.uri, entry]));
+      const batch = chunk.map((url) => {
+        const entry = entries.get(url);
+        if (!entry) return [url, 0] as const;
+        const yellow = sumStars(entry.stars ?? []);
+        const colored = (entry.colored_stars ?? []).reduce((sum, group) => sum + sumStars(group.stars), 0);
+        if (!Number.isSafeInteger(yellow + colored)) throw new Error("不正なスター総数");
+        return [url, yellow + colored] as const;
+      });
+      for (const [url, count] of batch) counts.set(url, count);
+    } catch {
+      // 失敗したバッチは観測値を追加せず、次の定期計測で再試行する。
+    }
+  }
+  return counts;
+}

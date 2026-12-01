@@ -134,7 +134,7 @@ describe("一括登録・一括取得", () => {
     const f = mockHatena({ "https://blog.example.com/1": 5, "https://blog.example.com/2": 7 });
     const res = await post("/admin/calendars/2025/refresh-metrics", {});
     expect(res.headers.get("Location")).toBe("/admin?year=2025&m=bulk_partial");
-    expect(f).toHaveBeenCalledTimes(1);
+    expect(f.mock.calls.filter(([url]) => String(url).includes("bookmark.hatenaapis.com"))).toHaveLength(1);
     const list = await listArticlesByYear(E.DB, 2025);
     expect(list.map((a) => a.bookmark_count)).toEqual([5, 7, null]);
     expect(list[2].metrics_error).toBeTruthy();
