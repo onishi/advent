@@ -49,8 +49,9 @@ export function Layout(props: { seo: Seo; children: Child; admin?: boolean }) {
                   <a href="/">公開画面</a>
                 ) : (
                   <>
+                    <a href="/2026">2026</a>
                     <a href="/2025">2025</a>
-                    <a href="/archive">過去のカレンダー</a>
+                    <a href="/archive">過去</a>
                   </>
                 )}
               </nav>

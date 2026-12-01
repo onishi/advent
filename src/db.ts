@@ -22,21 +22,19 @@ export async function listDaySettings(db: D1Database, year: number): Promise<Day
 }
 
 export async function saveDaySettings(
-  db: D1Database, year: number, settings: DaySettings, article: Article | null, newUrl: string | null,
+  db: D1Database, year: number, settings: Omit<DaySettings, "is_public">, newUrl: string | null,
 ): Promise<number | null> {
-  const { day, idea, draft_url, is_public } = settings;
+  const { day, idea, draft_url } = settings;
   const statements = [
-    db.prepare(`INSERT INTO day_settings (year, day, idea, draft_url, is_public) VALUES (?, ?, ?, ?, ?)
+    db.prepare(`INSERT INTO day_settings (year, day, idea, draft_url, is_public)
+      VALUES (?, ?, ?, ?, COALESCE((SELECT is_public FROM articles WHERE calendar_year = ? AND calendar_day = ?), 0))
       ON CONFLICT(year, day) DO UPDATE SET idea=excluded.idea, draft_url=excluded.draft_url, is_public=excluded.is_public`)
-      .bind(year, day, idea, draft_url, is_public),
+      .bind(year, day, idea, draft_url, year, day),
   ];
-  if (article) {
-    statements.push(db.prepare("UPDATE articles SET is_public = ?, updated_at = ? WHERE id = ? AND calendar_year = ? AND calendar_day = ?")
-      .bind(is_public, now(), article.id, year, day));
-  } else if (newUrl) {
+  if (newUrl) {
     await ensureCalendar(db, year);
     statements.push(db.prepare(`INSERT INTO articles (calendar_year, calendar_day, url, metrics_url, is_public, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`).bind(year, day, newUrl, newUrl, is_public, now(), now()));
+      VALUES (?, ?, ?, ?, 0, ?, ?) RETURNING id`).bind(year, day, newUrl, newUrl, now(), now()));
   }
   const results = await db.batch<{ id: number }>(statements);
   return results[1]?.results[0]?.id ?? null;

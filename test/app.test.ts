@@ -138,10 +138,10 @@ describe("ネタ帳", () => {
 describe("記事の登録・編集・削除", () => {
   it("日別設定を保存し、非公開の記事と管理用項目を公開ページに出さない", async () => {
     const path = "/admin/days/2026/2";
-    const settings = { idea: "private-idea-marker", draft_url: "https://draft.example/private-marker", visibility: "private" };
+    const settings = { idea: "private-idea-marker", draft_url: "https://draft.example/private-marker" };
     expect((await post(path, settings)).status).toBe(303);
     const initialForm = await (await req("/admin?year=2026&day=1")).text();
-    expect(initialForm).toMatch(/<option value="private" selected="">非公開/);
+    expect(initialForm).not.toContain('name="visibility"');
     expect(initialForm).toContain(`href="${settings.draft_url}" rel="noreferrer">下書き</a>`);
     const form = await (await req("/admin?year=2026&day=2")).text();
     expect(form).toContain('name="idea"');
@@ -166,14 +166,15 @@ describe("記事の登録・編集・削除", () => {
       expect(html).not.toContain(settings.idea);
       expect(html).not.toContain(settings.draft_url);
     }
-    expect((await post(path, { ...settings, article_id: String(article!.id), visibility: "public" })).status).toBe(303);
+    const editPath = `/admin/articles/${article!.id}`;
+    expect((await post(`${editPath}/visibility`, { visibility: "public" })).status).toBe(303);
+    expect((await post(path, { ...settings, article_id: String(article!.id) })).status).toBe(303);
     const published = await req("/2026/2");
     expect(published.status).toBe(200);
     const html = await published.text();
     expect(html).toContain(url);
     expect(html).not.toContain(settings.idea);
     expect(html).not.toContain(settings.draft_url);
-    const editPath = `/admin/articles/${article!.id}`;
     expect(await (await req(editPath)).text()).toContain("非公開に戻す");
     expect((await post(`${editPath}/visibility`, { visibility: "private" })).status).toBe(303);
     expect((await req("/2026/2")).status).toBe(404);
@@ -195,7 +196,7 @@ describe("記事の登録・編集・削除", () => {
     expect(a?.bookmark_count).toBe(7);
     expect(a?.is_public).toBe(0);
     expect((await req("/2026/1")).status).toBe(404);
-    expect((await post("/admin/days/2026/1", { article_id: String(a!.id), visibility: "public" })).status).toBe(303);
+    expect((await post(`/admin/articles/${a!.id}/visibility`, { visibility: "public" })).status).toBe(303);
     const top = await (await req("/2026")).text();
     expect(top).toContain("Title of /a");
     expect(top).toContain('class="c">B! 7 / ★ 4</span>');
@@ -223,7 +224,7 @@ describe("記事の登録・編集・削除", () => {
     expect(a?.metadata_error).toMatch(/network down/);
     expect(a?.bookmark_count).toBeNull();
     expect(a?.metrics_error).toBeTruthy();
-    await post("/admin/days/2026/2", { article_id: String(a!.id), visibility: "public" });
+    await post(`/admin/articles/${a!.id}/visibility`, { visibility: "public" });
     // 仮の表示名は URL
     expect(await (await req("/2026/2")).text()).toContain("blog.example.com/b");
   });

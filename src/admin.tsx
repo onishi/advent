@@ -177,7 +177,6 @@ admin.post("/days/:year/:day", async (c) => {
   const body = await c.req.parseBody();
   const back = `/admin?year=${year}&day=${day}#day-form`;
   const fail = (message: string) => page(c, <p class="flash error">{message} <a href={back}>戻る</a></p>, "エラー", 400);
-  if (body.visibility !== "public" && body.visibility !== "private") return fail("公開設定を選んでください。");
   const draft = String(body.draft_url ?? "").trim();
   const draftUrl = draft ? normalizeHttpUrl(draft) : "";
   if (draftUrl === null) return fail("下書きURLは http または https で入力してください。");
@@ -190,10 +189,9 @@ admin.post("/days/:year/:day", async (c) => {
   if (url && await findArticleByUrl(c.env.DB, year, url)) return fail("このURLは登録済みです。");
   const idea = String(body.idea ?? "").replace(/\s*[\r\n]+\s*/g, " ").trim();
   if (idea.length > 2000) return fail("ネタは2000文字以内で入力してください。");
-  const isPublic = body.visibility === "public" ? 1 : 0;
   let id: number | null;
   try {
-    id = await saveDaySettings(c.env.DB, year, { day, idea, draft_url: draftUrl, is_public: isPublic }, article, url);
+    id = await saveDaySettings(c.env.DB, year, { day, idea, draft_url: draftUrl }, url);
   } catch {
     return fail("保存できませんでした。画面を開き直して再試行してください。");
   }

@@ -50,28 +50,29 @@ export function AdminYearPage(props: {
   const current = byDay.get(defaultDay);
   const settingsByDay = new Map(props.settings.map((settings) => [settings.day, settings]));
   const settings = settingsByDay.get(defaultDay);
-  const isPublic = (current?.is_public ?? settings?.is_public ?? 0) === 1;
   return (
     <>
       <FlashBox flash={props.flash} />
       <section class="panel" id="day-form" aria-labelledby="new-h">
         <h2 id="new-h" class="mt-0">{year}年12月{defaultDay}日の記事</h2>
-        <form method="get" action="/admin#day-form" class="row">
-          <input type="hidden" name="year" value={String(year)} />
-          <label class="shrink">
-            日付
-            <select name="day">
-              {DAYS.map((day) => (
-                <option value={String(day)} selected={day === defaultDay}>12/{day}</option>
-              ))}
-            </select>
-          </label>
-          <button class="btn shrink" type="submit">日付を変更</button>
-        </form>
-        <nav class="daynav mt-12 mb-12" aria-label="日付の移動">
-          <span>{defaultDay > 1 && <a href={`/admin?year=${year}&day=${defaultDay - 1}#day-form`}>← 前の日（12/{defaultDay - 1}）</a>}</span>
-          <span>{defaultDay < 25 && <a href={`/admin?year=${year}&day=${defaultDay + 1}#day-form`}>次の日（12/{defaultDay + 1}） →</a>}</span>
-        </nav>
+        <div class="row items-center mb-12">
+          <form method="get" action="/admin#day-form" class="row items-center shrink day-picker">
+            <input type="hidden" name="year" value={String(year)} />
+            <label class="option-label shrink">
+              日付
+              <select name="day">
+                {DAYS.map((day) => (
+                  <option value={String(day)} selected={day === defaultDay}>12/{day}</option>
+                ))}
+              </select>
+            </label>
+            <button class="btn shrink" type="submit">日付を変更</button>
+          </form>
+          <nav class="day-picker-nav shrink" aria-label="日付の移動">
+            {defaultDay > 1 && <a href={`/admin?year=${year}&day=${defaultDay - 1}#day-form`}>← 前の日（12/{defaultDay - 1}）</a>}
+            {defaultDay < 25 && <a href={`/admin?year=${year}&day=${defaultDay + 1}#day-form`}>次の日（12/{defaultDay + 1}） →</a>}
+          </nav>
+        </div>
         <form method="post" action={`/admin/days/${year}/${defaultDay}`} class="stack">
           {current && <input type="hidden" name="article_id" value={String(current.id)} />}
           <label>
@@ -86,13 +87,6 @@ export function AdminYearPage(props: {
           <label>
             下書きURL（管理用）
             <input type="url" name="draft_url" value={settings?.draft_url ?? ""} placeholder="https://..." />
-          </label>
-          <label class="shrink">
-            公開設定
-            <select name="visibility">
-              <option value="public" selected={isPublic}>公開</option>
-              <option value="private" selected={!isPublic}>非公開</option>
-            </select>
           </label>
           <div><button class="btn primary" type="submit">保存</button></div>
         </form>
