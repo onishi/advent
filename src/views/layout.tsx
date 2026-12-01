@@ -155,7 +155,14 @@ export function Layout(props: { seo: Seo; children: Child; admin?: boolean }) {
                 {props.admin && " / 管理"}
               </a>
               <nav>
-                {props.admin ? <a href="/">公開画面</a> : <a href="/archive">過去のカレンダー</a>}
+                {props.admin ? (
+                  <a href="/">公開画面</a>
+                ) : (
+                  <>
+                    <a href="/2025">2025</a>
+                    <a href="/archive">過去のカレンダー</a>
+                  </>
+                )}
               </nav>
             </div>
           </header>

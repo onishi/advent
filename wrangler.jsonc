@@ -4,13 +4,13 @@
   "main": "src/index.tsx",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
+  "routes": [{ "pattern": "advent.wagaya.org", "custom_domain": true }],
   "observability": { "enabled": true },
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "advent",
-      // `wrangler d1 create advent` で発行された ID に置き換える
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "14f47ab1-26b6-4339-9082-0a5725cb631e",
       "migrations_dir": "migrations"
     }
   ],
