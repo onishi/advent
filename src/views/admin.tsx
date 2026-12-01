@@ -185,7 +185,7 @@ export function AdminYearPage(props: {
                       </td>
                       <td class="num">{a.star_count ?? "未取得"}</td>
                       <td>
-                        <a class="btn" href={`/admin?year=${year}&day=${d}#day-form`}>記事の編集</a>
+                        <a class="btn" href={`/admin/articles/${a.id}`}>記事の編集</a>
                       </td>
                     </>
                   ) : (
@@ -243,6 +243,8 @@ export function AdminEditPage(props: {
     <>
       <p class="small">
         <a href={`/admin?year=${a.calendar_year}`}>← {a.calendar_year} 年の一覧</a>
+        {" · "}
+        <a href={`/admin?year=${a.calendar_year}&day=${a.calendar_day}#day-form`}>ネタ・下書きURL・公開設定</a>
       </p>
       <FlashBox flash={props.flash} />
       <h1 style="font-size:22px">

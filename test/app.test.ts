@@ -106,6 +106,11 @@ describe("記事の登録・編集・削除", () => {
     expect((await post(path, { ...settings, url })).status).toBe(303);
     const article = await getArticleByDay(E.DB, 2026, 2);
     expect(article?.star_count).toBe(4);
+    const listing = await (await req("/admin?year=2026")).text();
+    expect(listing).toContain(`href="/admin/articles/${article!.id}">記事の編集</a>`);
+    const edit = await (await req(`/admin/articles/${article!.id}`)).text();
+    expect(edit).toContain('name="title"');
+    expect(edit).toContain('name="description"');
     expect((await req("/2026/2")).status).toBe(404);
     for (const publicPath of ["/", "/2026", "/2026?view=list", "/archive", "/ranking"]) {
       const html = await (await req(publicPath)).text();
