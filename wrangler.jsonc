@@ -2,6 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "advent",
   "main": "src/index.tsx",
+  "assets": { "directory": "./static" },
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   "routes": [{ "pattern": "advent.wagaya.org", "custom_domain": true }],

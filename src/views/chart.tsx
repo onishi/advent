@@ -21,7 +21,7 @@ export function MetricChart({ history, view }: {
 
   return (
     <section id="metric-chart">
-      <h2 style="margin-top:24px">ブックマーク数とスター数の推移</h2>
+      <h2 class="mt-24">ブックマーク数とスター数の推移</h2>
       <nav class="view-switch" aria-label="グラフに表示する項目">
         <a href="?chart=both#metric-chart" aria-current={view === "both" ? "true" : undefined}>両方</a>
         {SERIES.map(({ key, name }) => (

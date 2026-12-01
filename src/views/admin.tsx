@@ -55,7 +55,7 @@ export function AdminYearPage(props: {
     <>
       <FlashBox flash={props.flash} />
       <section class="panel" id="day-form" aria-labelledby="new-h">
-        <h2 id="new-h" style="margin-top:0">{year}年12月{defaultDay}日の記事</h2>
+        <h2 id="new-h" class="mt-0">{year}年12月{defaultDay}日の記事</h2>
         <form method="get" action="/admin#day-form" class="row">
           <input type="hidden" name="year" value={String(year)} />
           <label class="shrink">
@@ -96,9 +96,9 @@ export function AdminYearPage(props: {
 
       <IdeaBook ideas={props.ideas} year={year} defaultDay={defaultDay} settingsByDay={settingsByDay} />
 
-      <div class="row" style="align-items:center;margin-bottom:12px">
-        <h2 style="margin:0">{props.year} 年</h2>
-        <form method="get" action="/admin" class="row shrink" style="flex:0 0 auto">
+      <div class="row items-center mb-12">
+        <h2 class="m-0">{props.year} 年</h2>
+        <form method="get" action="/admin" class="row shrink">
           <label class="shrink">
             <span class="sr">年を選ぶ</span>
             <select name="year">
@@ -118,7 +118,7 @@ export function AdminYearPage(props: {
         </a>
       </div>
 
-      <div class="row" style="justify-content:flex-start;margin-bottom:16px;align-items:center">
+      <div class="row justify-start mb-16 items-center">
         <form method="post" action={`/admin/calendars/${props.year}/refresh-metrics`} class="shrink">
           <button class="btn" type="submit">
             全記事のブックマーク数を一括取得
@@ -137,7 +137,7 @@ export function AdminYearPage(props: {
         </span>
       </div>
 
-      <form method="post" action={`/admin/calendars/${props.year}`} class="row" style="margin-bottom:16px">
+      <form method="post" action={`/admin/calendars/${props.year}`} class="row mb-16">
         <label>
           カレンダーのタイトル（任意）
           <input type="text" name="title" value={props.calendarTitle ?? ""} maxlength={100} />
@@ -170,12 +170,12 @@ export function AdminYearPage(props: {
                   <td>
                     <b>{d}</b>
                   </td>
-                  <td style="overflow-wrap:anywhere">{settingsByDay.get(d)?.idea || "—"}</td>
+                  <td class="wrap-anywhere">{settingsByDay.get(d)?.idea || "—"}</td>
                   {a ? (
                     <>
                       <td>
                         {a.is_public === 1 ? <a href={`/${a.calendar_year}/${d}`}>{displayTitle(a)}</a> : displayTitle(a)}
-                        <div class="small muted" style="word-break:break-all">
+                        <div class="small muted break-all">
                           {a.url}
                         </div>
                         {a.metadata_error && (
@@ -225,7 +225,7 @@ function IdeaBook(props: { ideas: Idea[]; year: number; defaultDay: number; sett
   const { year } = props;
   return (
     <section class="panel" id="ideas" aria-labelledby="ideas-h">
-      <h2 id="ideas-h" style="margin-top:0">ネタ帳</h2>
+      <h2 id="ideas-h" class="mt-0">ネタ帳</h2>
       <p class="small muted">日付を決めていないネタ（年をまたいで共通）。日付に割り当てるとネタ帳から消えます。その日に既にネタがあれば、そのネタはネタ帳に戻ります。</p>
       <form method="post" action="/admin/ideas" class="row">
         <input type="hidden" name="year" value={String(year)} />
@@ -238,11 +238,11 @@ function IdeaBook(props: { ideas: Idea[]; year: number; defaultDay: number; sett
       {props.ideas.length === 0 ? (
         <p class="small muted">ネタはまだありません。</p>
       ) : (
-        <ul class="stack" style="list-style:none;padding:0;margin:12px 0 0">
+        <ul class="stack idea-list">
           {props.ideas.map((idea) => (
-            <li class="row" style="align-items:center">
-              <span style="overflow-wrap:anywhere">{idea.body}</span>
-              <form method="post" action={`/admin/ideas/${idea.id}/assign`} class="row shrink" style="flex:0 0 auto">
+            <li class="row items-center">
+              <span class="wrap-anywhere">{idea.body}</span>
+              <form method="post" action={`/admin/ideas/${idea.id}/assign`} class="row shrink">
                 <input type="hidden" name="year" value={String(year)} />
                 <label class="shrink">
                   <span class="sr">割り当てる日付</span>
@@ -308,11 +308,11 @@ export function AdminEditPage(props: {
         <a href={`/admin?year=${a.calendar_year}&day=${a.calendar_day}#day-form`}>ネタ・下書きURL・公開設定</a>
       </p>
       <FlashBox flash={props.flash} />
-      <h1 style="font-size:22px">
+      <h1 class="admin-heading">
         {a.calendar_year}/12/{a.calendar_day} — {displayTitle(a)}
       </h1>
 
-      <form method="post" action={`/admin/articles/${a.id}/visibility`} class="row" style="align-items:center;margin-bottom:12px">
+      <form method="post" action={`/admin/articles/${a.id}/visibility`} class="row items-center mb-12">
         <span class="small shrink">{a.is_public ? "公開中" : "非公開"}</span>
         <button class={a.is_public ? "btn shrink" : "btn primary shrink"} type="submit" name="visibility" value={a.is_public ? "private" : "public"}>
           {a.is_public ? "非公開に戻す" : "公開する"}
@@ -324,7 +324,7 @@ export function AdminEditPage(props: {
           <div class="row">
             <label class="shrink">
               年
-              <input type="number" name="year" value={v.year} min="2000" max="2100" required style="width:7em" />
+              <input type="number" name="year" value={v.year} min="2000" max="2100" required class="year-input" />
             </label>
             <label class="shrink">
               日付
@@ -344,10 +344,10 @@ export function AdminEditPage(props: {
           {props.needsHistoryChoice && (
             <fieldset class="flash error">
               <legend>URL が変わります。既存の反響履歴（{props.metricCount} 件）をどうしますか？</legend>
-              <label style="display:flex;gap:8px;align-items:center">
+              <label class="option-label">
                 <input type="radio" name="history" value="reset" required /> 別の記事なので履歴を削除して計測し直す
               </label>
-              <label style="display:flex;gap:8px;align-items:center">
+              <label class="option-label">
                 <input type="radio" name="history" value="keep" /> 同じ記事の URL 修正なので履歴を残す
               </label>
             </fieldset>
@@ -368,7 +368,7 @@ export function AdminEditPage(props: {
           </label>
           <details>
             <summary>詳細</summary>
-            <div class="stack" style="margin-top:12px">
+            <div class="stack mt-12">
               <label>
                 反響取得用 URL（空なら URL と同じ）
                 <input type="url" name="metrics_url" value={v.metrics_url} />
@@ -388,7 +388,7 @@ export function AdminEditPage(props: {
       </section>
 
       <section class="panel">
-        <h2 style="margin-top:0">反響・メタデータ</h2>
+        <h2 class="mt-0">反響・メタデータ</h2>
         <dl class="kv">
           <dt>ブックマーク数</dt>
           <dd>
@@ -406,7 +406,7 @@ export function AdminEditPage(props: {
           <dt>ブログ公開日時</dt>
           <dd>{formatJst(a.published_at)}</dd>
         </dl>
-        <div class="row" style="justify-content:flex-start">
+        <div class="row justify-start">
           <form method="post" action={`/admin/articles/${a.id}/refresh-metrics`} class="shrink">
             <button class="btn" type="submit">
               ブックマーク数を今すぐ取得
@@ -421,9 +421,9 @@ export function AdminEditPage(props: {
       </section>
 
       <section class="panel">
-        <h2 style="margin-top:0">削除</h2>
+        <h2 class="mt-0">削除</h2>
         <form method="post" action={`/admin/articles/${a.id}/delete`} class="stack">
-          <label style="display:flex;gap:8px;align-items:center">
+          <label class="option-label">
             <input type="checkbox" name="confirm" value="yes" required /> この記事と反響履歴を削除する
           </label>
           <div>
@@ -452,11 +452,11 @@ export function AdminBulkPage(props: { year: number; input: string; results: Bul
       <p class="small">
         <a href={`/admin?year=${props.year}`}>← {props.year} 年の一覧</a>
       </p>
-      <h1 style="font-size:22px">過去記事の一括登録</h1>
+      <h1 class="admin-heading">過去記事の一括登録</h1>
       {props.error && <FlashBox flash={{ kind: "error", message: props.error }} />}
       {props.results && (
         <section class="panel">
-          <h2 style="margin-top:0">
+          <h2 class="mt-0">
             結果: {okCount} 件登録 / {props.results.length - okCount} 件スキップ
           </h2>
           <div class="table-scroll">
@@ -472,7 +472,7 @@ export function AdminBulkPage(props: { year: number; input: string; results: Bul
                 {props.results.map((r) => (
                   <tr>
                     <td>{r.line}</td>
-                    <td style="word-break:break-all">{r.raw}</td>
+                    <td class="break-all">{r.raw}</td>
                     <td class={r.ok ? "" : "err"}>
                       {r.message}
                       {r.articleId && (
@@ -494,7 +494,7 @@ export function AdminBulkPage(props: { year: number; input: string; results: Bul
         <form method="post" action="/admin/bulk" class="stack">
           <label class="shrink">
             年
-            <input type="number" name="year" value={String(props.year)} min="2000" max="2100" required style="width:7em" />
+            <input type="number" name="year" value={String(props.year)} min="2000" max="2100" required class="year-input" />
           </label>
           <label>
             1 行に「日 URL」（最大 25 行。区切りは空白・タブ・カンマ。日は 1 / 12/1 / 2025-12-01 の形式）
@@ -502,7 +502,7 @@ export function AdminBulkPage(props: { year: number; input: string; results: Bul
               {props.input}
             </textarea>
           </label>
-          <p class="small muted" style="margin:0">
+          <p class="small muted m-0">
             登録済みの日付や URL は上書きせずスキップします。スキップした行は再入力用に残ります。
           </p>
           <div>
@@ -522,7 +522,7 @@ export function AdminMarkdownPage(props: { year: number; markdown: string; withC
       <p class="small">
         <a href={`/admin?year=${props.year}`}>← {props.year} 年の一覧</a>
       </p>
-      <h1 style="font-size:22px">{props.year} 年のまとめ Markdown</h1>
+      <h1 class="admin-heading">{props.year} 年のまとめ Markdown</h1>
       <p class="small">
         {props.withCounts ? (
           <a href={`/admin/markdown?year=${props.year}`}>ブックマーク数なし</a>
@@ -532,7 +532,7 @@ export function AdminMarkdownPage(props: { year: number; markdown: string; withC
       </p>
       <label>
         <span class="sr">Markdown</span>
-        <textarea rows={30} readonly style="font-family:ui-monospace,monospace;font-size:13px">
+        <textarea rows={30} readonly class="markdown-output">
           {props.markdown}
         </textarea>
       </label>

@@ -65,7 +65,6 @@ function CharTotal({ articles }: { articles: ArticleWithCount[] }) {
 
 export function StatsBar({ s, articles }: { s: Summary; articles: ArticleWithCount[] }) {
   const cs = countStats(articles);
-  const pct = Math.round((s.publishedDays / 25) * 100);
   return (
     <>
       <div class="stats">
@@ -85,16 +84,7 @@ export function StatsBar({ s, articles }: { s: Summary; articles: ArticleWithCou
         )}
         <CharTotal articles={articles} />
       </div>
-      <div
-        class="progress"
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={25}
-        aria-valuenow={s.publishedDays}
-        aria-label="公開済み日数"
-      >
-        <span style={`width:${pct}%`} />
-      </div>
+      <progress class="progress" max={25} value={s.publishedDays} aria-label="公開済み日数" />
     </>
   );
 }
@@ -281,7 +271,7 @@ export function ArchivePage({ years }: { years: { year: number; title: string | 
           {years.map((y) => {
             const days = new Set(y.articles.map((a) => a.calendar_day)).size;
             return (
-              <li class="card" style="grid-template-columns:1fr">
+              <li class="card card-single">
                 <div class="body">
                   <h3>
                     <a href={`/${y.year}`}>
@@ -449,7 +439,7 @@ export function ArticlePage(props: {
         </article>
       )}
       {props.lastYear && (
-        <div class="panel" style="margin-top:24px">
+        <div class="panel mt-24">
           <div class="muted small">{year - 1}年の同じ日</div>
           <a href={`/${year - 1}/${day}`}>{displayTitle(props.lastYear)}</a>
         </div>
@@ -460,7 +450,7 @@ export function ArticlePage(props: {
             <a href={`/${year}/${props.prev.calendar_day}`}>← 12/{props.prev.calendar_day} {displayTitle(props.prev)}</a>
           )}
         </span>
-        <span style="text-align:right">
+        <span class="align-right">
           {props.next && (
             <a href={`/${year}/${props.next.calendar_day}`}>
               12/{props.next.calendar_day} {displayTitle(props.next)} →
