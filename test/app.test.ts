@@ -11,7 +11,8 @@ const ORIGIN = "http://localhost";
 
 const BLOG_HTML = (title: string) =>
   `<html><head><title>${title}</title><meta property="og:image" content="https://blog.example.com/ogp.png">` +
-  `<meta name="description" content="desc"></head><body></body></html>`;
+  `<meta name="description" content="desc"></head><body><header>対象外</header>` +
+  `<article><div class="entry-content"> 本文 &amp; <strong>字😀</strong><script>対象外</script></div></article></body></html>`;
 
 /** 外部通信のモック。はてな API と記事ページに応答する */
 function mockFetch(counts: Record<string, number> | "fail" = {}) {
@@ -127,6 +128,14 @@ describe("記事の登録・編集・削除", () => {
     expect(html).toContain(url);
     expect(html).not.toContain(settings.idea);
     expect(html).not.toContain(settings.draft_url);
+    const editPath = `/admin/articles/${article!.id}`;
+    expect(await (await req(editPath)).text()).toContain("非公開に戻す");
+    expect((await post(`${editPath}/visibility`, { visibility: "private" })).status).toBe(303);
+    expect((await req("/2026/2")).status).toBe(404);
+    expect(await (await req(editPath)).text()).toContain("公開する");
+    expect((await post(`${editPath}/visibility`, { visibility: "public" })).status).toBe(303);
+    expect((await req("/2026/2")).status).toBe(200);
+    expect(await (await req("/admin?year=2026&day=2")).text()).toContain(settings.idea);
   });
 
   it("URL だけで登録し、メタデータ補完と初回計測を行う", async () => {
@@ -136,6 +145,8 @@ describe("記事の登録・編集・削除", () => {
     const a = await getArticleByDay(E.DB, 2026, 1);
     expect(a?.title).toBe("Title of /a");
     expect(a?.image_url).toBe("https://blog.example.com/ogp.png");
+    expect(a?.description).toBe("desc");
+    expect(a?.character_count).toBe(5);
     expect(a?.bookmark_count).toBe(7);
     expect(a?.is_public).toBe(0);
     expect((await req("/2026/1")).status).toBe(404);

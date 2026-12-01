@@ -17,6 +17,7 @@ import {
   saveDaySettings,
   listMetrics,
   publishedYears,
+  setArticleVisibility,
   setCalendarTitle,
   updateArticle,
   type ArticlePatch,
@@ -62,6 +63,8 @@ admin.use("*", csrf());
 const FLASH: Record<string, Flash> = {
   created: { kind: "info", message: "保存しました。" },
   updated: { kind: "info", message: "更新しました。" },
+  published: { kind: "info", message: "記事を公開しました。" },
+  unpublished: { kind: "info", message: "記事を非公開にしました。" },
   deleted: { kind: "info", message: "削除しました。" },
   metrics: { kind: "info", message: "ブックマーク数を取得しました。" },
   metrics_failed: { kind: "error", message: "ブックマーク数の取得に失敗しました。既存の値は維持しています。" },
@@ -101,6 +104,7 @@ async function enrichMetadata(env: Env, articleId: number, url: string, overwrit
     set("description", m.description);
     set("image_url", m.imageUrl);
     set("published_at", m.publishedAt);
+    set("character_count", m.characterCount);
     if (m.canonicalUrl) {
       patch.canonical_url = m.canonicalUrl;
       // 反響取得用 URL は、同一ホストの canonical があり、まだ計測していない場合だけ合わせる
@@ -367,6 +371,16 @@ admin.get("/articles/:id", async (c) => {
 function displayTitleSafe(a: ArticleWithCount) {
   return a.title ?? a.url;
 }
+
+admin.post("/articles/:id/visibility", async (c) => {
+  const article = await loadArticle(c);
+  if (!article) return c.notFound();
+  const { visibility } = await c.req.parseBody();
+  if (visibility !== "public" && visibility !== "private") return c.text("公開設定が不正です", 400);
+  const isPublic = visibility === "public";
+  await setArticleVisibility(c.env.DB, article.id, isPublic);
+  return c.redirect(`/admin/articles/${article.id}?m=${isPublic ? "published" : "unpublished"}`, 303);
+});
 
 admin.post("/articles/:id", async (c) => {
   const a = await loadArticle(c);

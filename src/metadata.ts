@@ -87,9 +87,25 @@ export function extractMetadata(html: string, baseUrl: string): PageMetadata {
 export async function fetchMetadata(
   url: string,
   opts: { fetchFn?: FetchFn; allowedHosts?: string[]; timeoutMs?: number } = {},
-): Promise<PageMetadata> {
+): Promise<PageMetadata & { characterCount: number | null }> {
   const res = await safeFetchText(url, { ...opts, maxBytes: 1024 * 1024 });
   if (res.status < 200 || res.status >= 300) throw new Error(`HTTP ${res.status}`);
   if (res.contentType && !/html|xml/i.test(res.contentType)) throw new Error(`HTML ではありません (${res.contentType})`);
-  return extractMetadata(res.text, res.url);
+  const metadata = extractMetadata(res.text, res.url);
+  const selectors = [".entry-content", '[itemprop="articleBody"]', "article"];
+  const textBySelector = selectors.map((): string[] => []);
+  const rewriter = new HTMLRewriter();
+  selectors.forEach((selector, index) => {
+    rewriter.on(selector, { text: (chunk) => { textBySelector[index].push(chunk.text); } });
+  });
+  const content = new HTMLRewriter()
+    .on("script, style, template, noscript, nav, footer, [hidden], [aria-hidden=true]", {
+      element: (element) => { element.remove(); },
+    })
+    .transform(new Response(res.text));
+  await rewriter.transform(content).arrayBuffer();
+  const body = textBySelector
+    .map((chunks) => decodeEntities(chunks.join("")).replace(/\s/g, ""))
+    .find((text) => text.length > 0);
+  return { ...metadata, characterCount: body ? Array.from(body).length : null };
 }

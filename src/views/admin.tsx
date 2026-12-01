@@ -251,6 +251,13 @@ export function AdminEditPage(props: {
         {a.calendar_year}/12/{a.calendar_day} — {displayTitle(a)}
       </h1>
 
+      <form method="post" action={`/admin/articles/${a.id}/visibility`} class="row" style="align-items:center;margin-bottom:12px">
+        <span class="small shrink">{a.is_public ? "公開中" : "非公開"}</span>
+        <button class={a.is_public ? "btn shrink" : "btn primary shrink"} type="submit" name="visibility" value={a.is_public ? "private" : "public"}>
+          {a.is_public ? "非公開に戻す" : "公開する"}
+        </button>
+      </form>
+
       <section class="panel">
         <form method="post" action={`/admin/articles/${a.id}`} class="stack">
           <div class="row">
@@ -346,7 +353,7 @@ export function AdminEditPage(props: {
           </form>
           <form method="post" action={`/admin/articles/${a.id}/refresh-metadata`} class="shrink">
             <button class="btn" type="submit">
-              タイトル・OGP を再取得（上書き）
+              タイトル・概要・OGP画像・文字数を再取得（上書き）
             </button>
           </form>
         </div>

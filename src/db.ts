@@ -191,6 +191,15 @@ export async function updateArticle(db: D1Database, id: number, patch: ArticlePa
     .run();
 }
 
+export async function setArticleVisibility(db: D1Database, id: number, isPublic: boolean): Promise<void> {
+  const value = isPublic ? 1 : 0;
+  await db.batch([
+    db.prepare("UPDATE articles SET is_public = ?, updated_at = ? WHERE id = ?").bind(value, now(), id),
+    db.prepare(`UPDATE day_settings SET is_public = ?
+      WHERE (year, day) = (SELECT calendar_year, calendar_day FROM articles WHERE id = ?)`).bind(value, id),
+  ]);
+}
+
 export async function deleteArticle(db: D1Database, id: number): Promise<void> {
   // article_metrics は ON DELETE CASCADE だが、D1 の外部キー設定に依存しないよう明示的に消す
   await db.batch([
