@@ -36,7 +36,7 @@ app.get("/robots.txt", (c) => c.text("User-agent: *\nDisallow: /admin\n"));
 export async function resolveTopYear(db: D1Database, now: Date): Promise<{ year: number; fallback: boolean }> {
   const j = toJst(now);
   if (j.month === 12) return { year: j.year, fallback: false };
-  const cal = await listArticlesByYear(db, j.year);
+  const cal = await listArticlesByYear(db, j.year, true);
   if (cal.length > 0) return { year: j.year, fallback: false };
   const latest = await latestPublishedYear(db);
   if (latest !== null && latest < j.year) return { year: latest, fallback: true };
@@ -47,15 +47,15 @@ async function renderYear(c: any, year: number, isTop: boolean, fallback: boolea
   const env = c.env as Env;
   const now = new Date();
   const [articles, cal, years] = await Promise.all([
-    listArticlesByYear(env.DB, year),
+    listArticlesByYear(env.DB, year, true),
     getCalendar(env.DB, year),
-    publishedYears(env.DB),
+    publishedYears(env.DB, true),
   ]);
   const s = summarize(articles);
   const prevYear = years.find((y) => y < year) ?? null;
   const nextYear = [...years].reverse().find((y) => y > year) ?? null;
   const base = siteUrl(env);
-  c.header("Cache-Control", "public, max-age=60");
+  c.header("Cache-Control", "no-store");
   return c.html(
     <Layout
       seo={{
@@ -86,13 +86,13 @@ app.get("/", async (c) => {
 });
 
 app.get("/archive", async (c) => {
-  const [all, cals] = await Promise.all([listAllArticlesWithCount(c.env.DB), listYearStats(c.env.DB)]);
+  const [all, cals] = await Promise.all([listAllArticlesWithCount(c.env.DB, true), listYearStats(c.env.DB)]);
   const titles = new Map(cals.map((y) => [y.year, y.title]));
   const years = [...new Set(all.map((a) => a.calendar_year))]
     .sort((a, b) => b - a)
     .map((year) => ({ year, title: titles.get(year) ?? null, articles: all.filter((a) => a.calendar_year === year) }));
   const base = siteUrl(c.env);
-  c.header("Cache-Control", "public, max-age=60");
+  c.header("Cache-Control", "no-store");
   return c.html(
     <Layout
       seo={{
@@ -107,9 +107,9 @@ app.get("/archive", async (c) => {
 });
 
 app.get("/ranking", async (c) => {
-  const all = await listAllArticlesWithCount(c.env.DB);
+  const all = await listAllArticlesWithCount(c.env.DB, true);
   const base = siteUrl(c.env);
-  c.header("Cache-Control", "public, max-age=60");
+  c.header("Cache-Control", "no-store");
   return c.html(
     <Layout
       seo={{
@@ -134,13 +134,17 @@ app.get("/:year{[0-9]{4}}/:day{[0-9]{1,2}}", async (c) => {
   const day = Number(c.req.param("day"));
   if (!isValidYear(year) || !isValidDay(day)) return c.notFound();
   const db = c.env.DB;
-  const [articles, lastYear] = await Promise.all([listArticlesByYear(db, year), getArticleByDay(db, year - 1, day)]);
+  const [articles, lastYear] = await Promise.all([listArticlesByYear(db, year, true), getArticleByDay(db, year - 1, day, true)]);
   const article = articles.find((a) => a.calendar_day === day) ?? null;
-  const history = article ? await getMetricHistory(db, article.id) : [];
+  const [bookmark, star] = article
+    ? await Promise.all([getMetricHistory(db, article.id), getMetricHistory(db, article.id, "star")])
+    : [[], []];
+  const chart = c.req.query("chart");
+  const chartView = chart === "bookmark" || chart === "star" ? chart : "both";
   const prev = [...articles].reverse().find((a) => a.calendar_day < day) ?? null;
   const next = articles.find((a) => a.calendar_day > day) ?? null;
   const base = siteUrl(c.env);
-  c.header("Cache-Control", "public, max-age=60");
+  c.header("Cache-Control", "no-store");
   return c.html(
     <Layout
       seo={{
@@ -152,7 +156,7 @@ app.get("/:year{[0-9]{4}}/:day{[0-9]{1,2}}", async (c) => {
         image: article?.image_url ?? null,
       }}
     >
-      <ArticlePage year={year} day={day} article={article} history={history} lastYear={lastYear} prev={prev} next={next} />
+      <ArticlePage year={year} day={day} article={article} history={{ bookmark, star }} chartView={chartView} lastYear={lastYear} prev={prev} next={next} />
     </Layout>,
     article ? 200 : 404,
   );

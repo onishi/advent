@@ -5,6 +5,7 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   "routes": [{ "pattern": "advent.wagaya.org", "custom_domain": true }],
+  "keep_vars": true,
   "observability": { "enabled": true },
   "d1_databases": [
     {
@@ -18,12 +19,7 @@
   "triggers": { "crons": ["17 * * * *"] },
   "vars": {
     "SITE_URL": "https://advent.wagaya.org",
-    // Cloudflare Access のチームドメイン（例: https://yourteam.cloudflareaccess.com）
-    "ACCESS_TEAM_DOMAIN": "",
-    // Access アプリケーションの AUD タグ
-    "ACCESS_AUD": "",
-    // 管理を許可するメールアドレス（カンマ区切り）。秘密情報ではないが公開したくない場合は secret にする
-    "ADMIN_EMAILS": "",
+    // ACCESS_TEAM_DOMAIN、ACCESS_AUD、ADMIN_EMAILS は本番 Worker の環境変数として管理する。
     // メタデータ取得を許可するホスト（カンマ区切り、空なら公開ホスト全般）。例: "onishi-blog.hatenablog.com"
     "METADATA_ALLOWED_HOSTS": ""
   }

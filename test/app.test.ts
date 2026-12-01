@@ -93,6 +93,34 @@ describe("管理画面の認可", () => {
 });
 
 describe("記事の登録・編集・削除", () => {
+  it("日別設定を保存し、非公開の記事と管理用項目を公開ページに出さない", async () => {
+    const path = "/admin/days/2026/2";
+    const settings = { idea: "private-idea-marker", draft_url: "https://draft.example/private-marker", visibility: "private" };
+    expect((await post(path, settings)).status).toBe(303);
+    const form = await (await req("/admin?year=2026&day=2")).text();
+    expect(form).toContain(settings.idea);
+    expect(form).toContain(settings.draft_url);
+    mockFetch();
+    const url = "https://blog.example.com/private-article";
+    expect((await post(path, { ...settings, url })).status).toBe(303);
+    const article = await getArticleByDay(E.DB, 2026, 2);
+    expect(article?.star_count).toBe(4);
+    expect((await req("/2026/2")).status).toBe(404);
+    for (const publicPath of ["/", "/2026", "/2026?view=list", "/archive", "/ranking"]) {
+      const html = await (await req(publicPath)).text();
+      expect(html).not.toContain("private-article");
+      expect(html).not.toContain(settings.idea);
+      expect(html).not.toContain(settings.draft_url);
+    }
+    expect((await post(path, { ...settings, article_id: String(article!.id), visibility: "public" })).status).toBe(303);
+    const published = await req("/2026/2");
+    expect(published.status).toBe(200);
+    const html = await published.text();
+    expect(html).toContain(url);
+    expect(html).not.toContain(settings.idea);
+    expect(html).not.toContain(settings.draft_url);
+  });
+
   it("URL だけで登録し、メタデータ補完と初回計測を行う", async () => {
     mockFetch({ "https://blog.example.com/a": 7 });
     const res = await post("/admin/articles", { year: "2026", day: "1", url: "https://blog.example.com/a" });
@@ -104,6 +132,15 @@ describe("記事の登録・編集・削除", () => {
     const top = await (await req("/2026")).text();
     expect(top).toContain("Title of /a");
     expect(top).toContain('class="c">B! 7 / ★ 4</span>');
+    const details = await (await req("/2026/1")).text();
+    expect(details).toContain('<g class="bookmark">');
+    expect(details).toContain('<g class="star">');
+    const bookmarkOnly = await (await req("/2026/1?chart=bookmark")).text();
+    expect(bookmarkOnly).toContain('<g class="bookmark">');
+    expect(bookmarkOnly).not.toContain('<g class="star">');
+    const starOnly = await (await req("/2026/1?chart=star")).text();
+    expect(starOnly).toContain('<g class="star">');
+    expect(starOnly).not.toContain('<g class="bookmark">');
   });
 
   it("メタデータも反響も取得失敗しても登録できる", async () => {
@@ -199,7 +236,7 @@ describe("定期計測", () => {
   it("同じ枠の再実行で重複保存しない・失敗を 0 にしない・減少も保存", async () => {
     const now = new Date("2026-12-03T00:17:00Z");
     const id = await insertArticle(E.DB, { year: 2026, day: 1, url: "https://blog.example.com/k" });
-    await E.DB.prepare("UPDATE articles SET created_at = ? WHERE id = ?").bind("2026-12-01T00:00:00Z", id).run();
+    await E.DB.prepare("UPDATE articles SET created_at = ? WHERE id = ?").bind("2026-12-02T12:00:00Z", id).run();
     const old = await insertArticle(E.DB, { year: 2025, day: 1, url: "https://blog.example.com/old" });
     await E.DB.prepare("UPDATE articles SET published_at = ? WHERE id = ?").bind("2025-12-01T00:00:00Z", old).run();
 

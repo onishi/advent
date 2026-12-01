@@ -44,7 +44,7 @@ footer.site{border-top:1px solid var(--line);padding:16px 0 32px;color:var(--mut
 .hero .year .star{color:var(--accent);font-size:.5em;vertical-align:.6em;margin-left:.15em}
 .hero h1{margin:6px 0 0;font-size:clamp(18px,4vw,24px);font-weight:600}
 .hero .note{color:var(--muted);font-size:14px;margin:6px 0 0}
-.stats{display:flex;flex-wrap:wrap;gap:8px 20px;margin:16px 0;font-size:14px;color:var(--muted)}
+.stats{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 20px;margin:16px 0;font-size:14px;color:var(--muted)}
 .stats b{color:var(--text);font-size:18px;margin-right:2px}
 .progress{height:8px;background:var(--surface-2);border-radius:999px;overflow:hidden;margin:4px 0 20px}
 .progress span{display:block;height:100%;background:var(--accent);border-radius:999px}
@@ -105,6 +105,11 @@ h2{font-size:20px;margin:40px 0 12px}
 .chart .axis{stroke:var(--line)}
 .chart .line{stroke:var(--accent);fill:none;stroke-width:2}
 .chart .pt{fill:var(--accent)}
+.chart .star .line{stroke:var(--link);stroke-dasharray:6 3}
+.chart .star .pt{fill:var(--link)}
+.chart .bookmark text,.chart-legend .bookmark{fill:var(--accent);color:var(--accent)}
+.chart .star text,.chart-legend .star{fill:var(--link);color:var(--link)}
+.chart-legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0;padding:0;list-style:none;font-size:14px}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
 th{color:var(--muted);font-weight:600;white-space:nowrap}

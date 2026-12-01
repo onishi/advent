@@ -2,7 +2,7 @@ import type { ArticleWithCount, MetricPoint } from "../db";
 import { dayState, formatJst } from "../time";
 import { hatenaEntryUrl, urlLabel } from "../url";
 import { countStats, formatNumber, rankArticles } from "../stats";
-import { BookmarkChart } from "./chart";
+import { MetricChart, type ChartView } from "./chart";
 
 export const DAYS = Array.from({ length: 25 }, (_, i) => i + 1);
 
@@ -366,7 +366,8 @@ export function ArticlePage(props: {
   year: number;
   day: number;
   article: ArticleWithCount | null;
-  history: MetricPoint[];
+  history: Record<"bookmark" | "star", MetricPoint[]>;
+  chartView: ChartView;
   lastYear: ArticleWithCount | null;
   prev: ArticleWithCount | null;
   next: ArticleWithCount | null;
@@ -424,17 +425,7 @@ export function ArticlePage(props: {
                 </>
               )}
             </dl>
-            <h2 style="margin-top:24px">ブックマーク数の推移</h2>
-            {props.history.length === 0 ? (
-              <p class="muted small">まだ取得履歴がありません。</p>
-            ) : (
-              <>
-                {props.history.length < 3 && (
-                  <p class="muted small">取得履歴がまだ少ないため、推移は参考程度です（{props.history.length} 件）。</p>
-                )}
-                <BookmarkChart points={props.history} />
-              </>
-            )}
+            <MetricChart history={props.history} view={props.chartView} />
           </div>
         </article>
       )}

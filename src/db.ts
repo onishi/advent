@@ -8,7 +8,42 @@ export interface Env {
   DEV_AUTH_BYPASS?: string;
 }
 
+export interface DaySettings {
+  day: number;
+  idea: string;
+  draft_url: string;
+  is_public: number;
+}
+
+export async function listDaySettings(db: D1Database, year: number): Promise<DaySettings[]> {
+  const { results } = await db.prepare("SELECT day, idea, draft_url, is_public FROM day_settings WHERE year = ?")
+    .bind(year).all<DaySettings>();
+  return results;
+}
+
+export async function saveDaySettings(
+  db: D1Database, year: number, settings: DaySettings, article: Article | null, newUrl: string | null,
+): Promise<number | null> {
+  const { day, idea, draft_url, is_public } = settings;
+  const statements = [
+    db.prepare(`INSERT INTO day_settings (year, day, idea, draft_url, is_public) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(year, day) DO UPDATE SET idea=excluded.idea, draft_url=excluded.draft_url, is_public=excluded.is_public`)
+      .bind(year, day, idea, draft_url, is_public),
+  ];
+  if (article) {
+    statements.push(db.prepare("UPDATE articles SET is_public = ?, updated_at = ? WHERE id = ? AND calendar_year = ? AND calendar_day = ?")
+      .bind(is_public, now(), article.id, year, day));
+  } else if (newUrl) {
+    await ensureCalendar(db, year);
+    statements.push(db.prepare(`INSERT INTO articles (calendar_year, calendar_day, url, metrics_url, is_public, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`).bind(year, day, newUrl, newUrl, is_public, now(), now()));
+  }
+  const results = await db.batch<{ id: number }>(statements);
+  return results[1]?.results[0]?.id ?? null;
+}
+
 export interface Article {
+  is_public: number;
   id: number;
   calendar_year: number;
   calendar_day: number;
@@ -81,17 +116,17 @@ export async function setCalendarTitle(db: D1Database, year: number, title: stri
   await db.prepare("UPDATE calendars SET title = ?, updated_at = ? WHERE year = ?").bind(title, now(), year).run();
 }
 
-export async function listArticlesByYear(db: D1Database, year: number): Promise<ArticleWithCount[]> {
+export async function listArticlesByYear(db: D1Database, year: number, publicOnly = false): Promise<ArticleWithCount[]> {
   const { results } = await db
-    .prepare(`${WITH_COUNT} WHERE a.calendar_year = ? ORDER BY a.calendar_day`)
+    .prepare(`${WITH_COUNT} WHERE a.calendar_year = ? ${publicOnly ? "AND a.is_public = 1" : ""} ORDER BY a.calendar_day`)
     .bind(year)
     .all<ArticleWithCount>();
   return results;
 }
 
-export async function getArticleByDay(db: D1Database, year: number, day: number): Promise<ArticleWithCount | null> {
+export async function getArticleByDay(db: D1Database, year: number, day: number, publicOnly = false): Promise<ArticleWithCount | null> {
   return db
-    .prepare(`${WITH_COUNT} WHERE a.calendar_year = ? AND a.calendar_day = ?`)
+    .prepare(`${WITH_COUNT} WHERE a.calendar_year = ? AND a.calendar_day = ? ${publicOnly ? "AND a.is_public = 1" : ""}`)
     .bind(year, day)
     .first<ArticleWithCount>();
 }
@@ -117,10 +152,10 @@ export async function insertArticle(
   const t = now();
   const row = await db
     .prepare(
-      `INSERT INTO articles (calendar_year, calendar_day, url, metrics_url, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
+      `INSERT INTO articles (calendar_year, calendar_day, url, metrics_url, created_at, updated_at, is_public)
+       VALUES (?, ?, ?, ?, ?, ?, COALESCE((SELECT is_public FROM day_settings WHERE year = ? AND day = ?), 1)) RETURNING id`,
     )
-    .bind(a.year, a.day, a.url, a.url, t, t)
+    .bind(a.year, a.day, a.url, a.url, t, t, a.year, a.day)
     .first<{ id: number }>();
   return row!.id;
 }
@@ -225,7 +260,7 @@ export async function listYearStats(db: D1Database): Promise<YearStats[]> {
          SELECT a.id, a.calendar_year,
            (SELECT m.value FROM article_metrics m WHERE m.article_id = a.id AND m.metric_type = 'bookmark'
              ORDER BY m.observed_at DESC, m.id DESC LIMIT 1) AS bookmark_count
-         FROM articles a
+         FROM articles a WHERE a.is_public = 1
        ) x ON x.calendar_year = c.year
        GROUP BY c.year
        ORDER BY c.year DESC`,
@@ -236,20 +271,20 @@ export async function listYearStats(db: D1Database): Promise<YearStats[]> {
 
 /** 記事が 1 件以上ある最新の年 */
 export async function latestPublishedYear(db: D1Database): Promise<number | null> {
-  const r = await db.prepare("SELECT MAX(calendar_year) AS y FROM articles").first<{ y: number | null }>();
+  const r = await db.prepare("SELECT MAX(calendar_year) AS y FROM articles WHERE is_public = 1").first<{ y: number | null }>();
   return r?.y ?? null;
 }
 
-export async function publishedYears(db: D1Database): Promise<number[]> {
+export async function publishedYears(db: D1Database, publicOnly = false): Promise<number[]> {
   const { results } = await db
-    .prepare("SELECT DISTINCT calendar_year AS y FROM articles ORDER BY y DESC")
+    .prepare(`SELECT DISTINCT calendar_year AS y FROM articles ${publicOnly ? "WHERE is_public = 1" : ""} ORDER BY y DESC`)
     .all<{ y: number }>();
   return results.map((r) => r.y);
 }
 
-export async function listAllArticlesWithCount(db: D1Database): Promise<ArticleWithCount[]> {
+export async function listAllArticlesWithCount(db: D1Database, publicOnly = false): Promise<ArticleWithCount[]> {
   const { results } = await db
-    .prepare(`${WITH_COUNT} ORDER BY a.calendar_year DESC, a.calendar_day`)
+    .prepare(`${WITH_COUNT} ${publicOnly ? "WHERE a.is_public = 1" : ""} ORDER BY a.calendar_year DESC, a.calendar_day`)
     .all<ArticleWithCount>();
   return results;
 }

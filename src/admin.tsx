@@ -13,6 +13,8 @@ import {
   insertArticle,
   listAllArticlesWithCount,
   listArticlesByYear,
+  listDaySettings,
+  saveDaySettings,
   listMetrics,
   publishedYears,
   setCalendarTitle,
@@ -126,29 +128,66 @@ admin.get("/", async (c) => {
   const thisYear = toJst(now).year;
   const qYear = Number(c.req.query("year") ?? thisYear);
   const year = isValidYear(qYear) ? qYear : thisYear;
-  const [articles, cal, years] = await Promise.all([
+  const [articles, cal, years, settings] = await Promise.all([
     listArticlesByYear(c.env.DB, year),
     getCalendar(c.env.DB, year),
     publishedYears(c.env.DB),
+    listDaySettings(c.env.DB, year),
   ]);
   const yearOptions = [...new Set([thisYear, year, ...years])].sort((a, b) => b - a);
   const todayDay = adventDayToday(now, year);
   const filled = new Set(articles.map((a) => a.calendar_day));
   const firstEmpty = [...Array(25).keys()].map((i) => i + 1).find((d) => !filled.has(d)) ?? 1;
-  const defaultDay = todayDay && !filled.has(todayDay) ? todayDay : firstEmpty;
+  const requestedDay = Number(c.req.query("day"));
+  const defaultDay = isValidDay(requestedDay) ? requestedDay : todayDay && !filled.has(todayDay) ? todayDay : firstEmpty;
   return page(
     c,
     <AdminYearPage
       year={year}
       years={yearOptions}
       articles={articles}
+      settings={settings}
       calendarTitle={cal?.title ?? null}
       defaultDay={defaultDay}
-      todayDay={todayDay}
       flash={flashFrom(c.req.query("m"))}
     />,
     `${year}`,
   );
+});
+
+admin.post("/days/:year/:day", async (c) => {
+  const year = Number(c.req.param("year"));
+  const day = Number(c.req.param("day"));
+  if (!isValidYear(year) || !isValidDay(day)) return c.notFound();
+  const body = await c.req.parseBody();
+  const back = `/admin?year=${year}&day=${day}#day-form`;
+  const fail = (message: string) => page(c, <p class="flash error">{message} <a href={back}>戻る</a></p>, "エラー", 400);
+  if (body.visibility !== "public" && body.visibility !== "private") return fail("公開設定を選んでください。");
+  const draft = String(body.draft_url ?? "").trim();
+  const draftUrl = draft ? normalizeHttpUrl(draft) : "";
+  if (draftUrl === null) return fail("下書きURLは http または https で入力してください。");
+  const article = await getArticleByDay(c.env.DB, year, day);
+  if (!article && body.article_id) return fail("記事が変更されています。画面を開き直してください。");
+  if (article && String(article.id) !== body.article_id) return fail("記事が変更されています。画面を開き直してください。");
+  const rawUrl = String(body.url ?? "").trim();
+  const url = !article && rawUrl ? normalizeHttpUrl(rawUrl) : null;
+  if (!article && rawUrl && !url) return fail("記事URLは http または https で入力してください。");
+  if (url && await findArticleByUrl(c.env.DB, year, url)) return fail("このURLは登録済みです。");
+  const idea = String(body.idea ?? "").trim();
+  if (idea.length > 2000) return fail("ネタは2000文字以内で入力してください。");
+  const isPublic = body.visibility === "public" ? 1 : 0;
+  let id: number | null;
+  try {
+    id = await saveDaySettings(c.env.DB, year, { day, idea, draft_url: draftUrl, is_public: isPublic }, article, url);
+  } catch {
+    return fail("保存できませんでした。画面を開き直して再試行してください。");
+  }
+  if (id !== null && url) {
+    await enrichMetadata(c.env, id, url, false);
+    const created = await getArticle(c.env.DB, id);
+    if (created) c.executionCtx.waitUntil(measureNow(c.env.DB, created, new Date(), "initial").catch(() => undefined));
+  }
+  return c.redirect(`/admin?year=${year}&day=${day}&m=updated#day-form`, 303);
 });
 
 admin.post("/calendars/:year", async (c) => {

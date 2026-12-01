@@ -1,50 +1,74 @@
 import type { MetricPoint } from "../db";
 import { formatJst } from "../time";
 
-/** ブックマーク数の時系列を軽量な SVG で描く */
-export function BookmarkChart({ points }: { points: MetricPoint[] }) {
-  const W = 640;
-  const H = 220;
-  const pad = { l: 44, r: 12, t: 12, b: 28 };
-  const ts = points.map((p) => Date.parse(p.observed_at));
-  const t0 = Math.min(...ts);
-  const t1 = Math.max(...ts);
-  const vMax = Math.max(1, ...points.map((p) => p.value));
-  const niceMax = niceCeil(vMax);
-  const x = (t: number) => pad.l + (t1 === t0 ? (W - pad.l - pad.r) / 2 : ((t - t0) / (t1 - t0)) * (W - pad.l - pad.r));
-  const y = (v: number) => pad.t + (1 - v / niceMax) * (H - pad.t - pad.b);
-  const d = points.map((p, i) => `${i ? "L" : "M"}${x(ts[i]).toFixed(1)},${y(p.value).toFixed(1)}`).join(" ");
-  const ticks = [0, niceMax / 2, niceMax];
-  const label = `ブックマーク数の推移: ${points
-    .slice(-1)
-    .map((p) => `${formatJst(p.observed_at)} 時点で ${p.value}`)
-    .join("")}`;
+export type ChartView = "both" | "bookmark" | "star";
+
+const SERIES = [
+  { key: "bookmark", name: "ブックマーク", side: "左軸" },
+  { key: "star", name: "スター", side: "右軸" },
+] as const;
+
+export function MetricChart({ history, view }: {
+  history: Record<"bookmark" | "star", MetricPoint[]>;
+  view: ChartView;
+}) {
+  const selected = SERIES.filter(({ key }) => view === "both" || view === key);
+  const series = selected.filter(({ key }) => history[key].length > 0);
+  const times = series.flatMap(({ key }) => history[key].map((p) => Date.parse(p.observed_at)));
+  const first = Math.min(...times);
+  const last = Math.max(...times);
+  const x = (t: number) => first === last ? 320 : 48 + (t - first) / (last - first) * 544;
+
   return (
-    <svg class="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
-      {ticks.map((v) => (
-        <g>
-          <line class="axis" x1={pad.l} x2={W - pad.r} y1={y(v)} y2={y(v)} />
-          <text x={pad.l - 6} y={y(v) + 4} text-anchor="end">
-            {Math.round(v)}
-          </text>
-        </g>
-      ))}
-      <text x={pad.l} y={H - 8}>
-        {formatJst(points[0].observed_at)}
-      </text>
-      {t1 !== t0 && (
-        <text x={W - pad.r} y={H - 8} text-anchor="end">
-          {formatJst(points[points.length - 1].observed_at)}
-        </text>
+    <section id="metric-chart">
+      <h2 style="margin-top:24px">ブックマーク数とスター数の推移</h2>
+      <nav class="view-switch" aria-label="グラフに表示する項目">
+        <a href="?chart=both#metric-chart" aria-current={view === "both" ? "true" : undefined}>両方</a>
+        {SERIES.map(({ key, name }) => (
+          <a href={`?chart=${key}#metric-chart`} aria-current={view === key ? "true" : undefined}>{name}のみ</a>
+        ))}
+      </nav>
+      {series.length > 0 && (
+        <>
+          <ul class="chart-legend">
+            {series.map(({ key, name, side }) => <li class={key}>{name}（{side}）</li>)}
+          </ul>
+          <svg class="chart" viewBox="0 0 640 220" role="img" aria-label={series.map(({ key, name, side }) => {
+            const point = history[key][history[key].length - 1];
+            return `${name}（${side}）: ${formatJst(point.observed_at)}時点で${point.value}件`;
+          }).join("、")}>
+            {[16, 102, 188].map((y) => <line class="axis" x1="48" x2="592" y1={y} y2={y} />)}
+            {series.map(({ key }) => {
+              const points = history[key];
+              const max = niceCeil(Math.max(2, ...points.map(({ value }) => value)));
+              const y = (value: number) => 188 - value / max * 172;
+              const coords = points.map((p) => [x(Date.parse(p.observed_at)), y(p.value)]);
+              const left = key === "bookmark";
+              return (
+                <g class={key}>
+                  <line class="axis" x1={left ? 48 : 592} x2={left ? 48 : 592} y1="16" y2="188" />
+                  {[0, max / 2, max].map((value) => (
+                    <text x={left ? 42 : 598} y={y(value) + 4} text-anchor={left ? "end" : "start"}>{value}</text>
+                  ))}
+                  <polyline class="line" points={coords.map(([cx, cy]) => `${cx.toFixed(1)},${cy.toFixed(1)}`).join(" ")} />
+                  {coords.length <= 60 && coords.map(([cx, cy]) => <circle class="pt" cx={cx} cy={cy} r="3" />)}
+                </g>
+              );
+            })}
+            <text x="48" y="212">{formatJst(new Date(first).toISOString())}</text>
+            {first !== last && <text x="592" y="212" text-anchor="end">{formatJst(new Date(last).toISOString())}</text>}
+          </svg>
+        </>
       )}
-      <path class="line" d={d} />
-      {points.length <= 60 && points.map((p, i) => <circle class="pt" cx={x(ts[i])} cy={y(p.value)} r="3" />)}
-    </svg>
+      {selected.filter(({ key }) => history[key].length === 0).map(({ name }) => (
+        <p class="muted small">{name}の取得履歴はまだありません。</p>
+      ))}
+    </section>
   );
 }
 
 function niceCeil(v: number): number {
   const p = Math.pow(10, Math.floor(Math.log10(v)));
-  for (const m of [1, 2, 5, 10]) if (m * p >= v) return m * p;
-  return 10 * p;
+  // 中間目盛も整数になる上限を選ぶ。
+  return [1, 2, 5, 10].map((m) => m * p).find((max) => max >= v && max % 2 === 0) ?? 10 * p;
 }

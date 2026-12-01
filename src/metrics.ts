@@ -9,13 +9,20 @@ import type { FetchFn } from "./fetcher";
 import { fetchBookmarkCounts, fetchStarCounts } from "./hatena";
 import { dailySlot, hourlySlot } from "./time";
 
-const FRESH_PERIOD_MS = 7 * 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
 
-/** 公開後 7 日以内（公開日時不明なら登録日時基準）は毎時、それ以外は毎日 */
+/** 公開日時が不明な場合は登録日時を基準にする。 */
 export function slotFor(article: Pick<Article, "published_at" | "created_at">, now: Date): string {
   const base = Date.parse(article.published_at ?? article.created_at);
-  const fresh = !Number.isNaN(base) && now.getTime() - base <= FRESH_PERIOD_MS;
-  return fresh ? hourlySlot(now) : dailySlot(now);
+  if (!Number.isFinite(base)) return dailySlot(now);
+
+  const ageHours = (now.getTime() - base) / HOUR_MS;
+  if (ageHours < 24) return hourlySlot(now);
+  if (ageHours >= 168) return dailySlot(now);
+
+  const interval = ageHours < 72 ? 3 : 6;
+  const slotStart = new Date(base + Math.floor(ageHours / interval) * interval * HOUR_MS);
+  return `h${interval}:${slotStart.toISOString().slice(0, 13)}`;
 }
 
 export interface CollectSummary {

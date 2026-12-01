@@ -29,12 +29,23 @@ describe("time (JST)", () => {
     expect(dailySlot(d)).toBe("d:2026-12-02");
     expect(formatJst("2026-12-01T16:30:00.000Z")).toBe("2026-12-02 01:30");
   });
-  it("公開 7 日以内は毎時、それ以降は毎日。公開日時不明なら登録日時", () => {
-    const now = new Date("2026-12-10T00:00:00Z");
-    expect(slotFor({ published_at: "2026-12-05T00:00:00Z", created_at: "2026-12-05T00:00:00Z" }, now)).toMatch(/^h:/);
-    expect(slotFor({ published_at: "2026-12-01T00:00:00Z", created_at: "2026-12-09T00:00:00Z" }, now)).toMatch(/^d:/);
-    expect(slotFor({ published_at: null, created_at: "2026-12-09T00:00:00Z" }, now)).toMatch(/^h:/);
-    expect(slotFor({ published_at: "2025-12-01T00:00:00Z", created_at: "2026-12-09T00:00:00Z" }, now)).toMatch(/^d:/);
+  it("公開後の経過時間で計測周期を切り替える。公開日時不明なら登録日時を使う", () => {
+    const published = "2026-12-01T00:10:00Z";
+    const article = { published_at: published, created_at: "2026-12-08T00:10:00Z" };
+    const at = (hours: number) => new Date(Date.parse(published) + hours * 3_600_000);
+    const slot = (hours: number) => slotFor(article, at(hours));
+
+    expect(slot(23)).toMatch(/^h:/);
+    expect(slot(24)).toMatch(/^h3:/);
+    expect(slot(26)).toBe(slot(24));
+    expect(slot(27)).not.toBe(slot(24));
+    expect(slot(71)).toMatch(/^h3:/);
+    expect(slot(72)).toMatch(/^h6:/);
+    expect(slot(77)).toBe(slot(72));
+    expect(slot(78)).not.toBe(slot(72));
+    expect(slot(167)).toMatch(/^h6:/);
+    expect(slot(168)).toBe("d:2026-12-08");
+    expect(slotFor({ ...article, published_at: null }, at(168))).toMatch(/^h:/);
   });
 });
 

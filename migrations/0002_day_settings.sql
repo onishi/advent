@@ -1,0 +1,10 @@
+ALTER TABLE articles ADD COLUMN is_public INTEGER NOT NULL DEFAULT 1 CHECK (is_public IN (0, 1));
+
+CREATE TABLE day_settings (
+  year INTEGER NOT NULL CHECK (year BETWEEN 2000 AND 2100),
+  day INTEGER NOT NULL CHECK (day BETWEEN 1 AND 25),
+  idea TEXT NOT NULL DEFAULT '',
+  draft_url TEXT NOT NULL DEFAULT '',
+  is_public INTEGER NOT NULL DEFAULT 1 CHECK (is_public IN (0, 1)),
+  PRIMARY KEY (year, day)
+);

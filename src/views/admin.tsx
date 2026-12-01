@@ -1,4 +1,4 @@
-import type { ArticleWithCount } from "../db";
+import type { ArticleWithCount, DaySettings } from "../db";
 import { formatJst } from "../time";
 import { DAYS, displayTitle } from "./public";
 
@@ -39,54 +39,57 @@ export function AdminYearPage(props: {
   year: number;
   years: number[];
   articles: ArticleWithCount[];
+  settings: DaySettings[];
   calendarTitle: string | null;
   defaultDay: number;
-  todayDay: number | null;
   flash?: Flash | null;
 }) {
   const byDay = new Map(props.articles.map((a) => [a.calendar_day, a]));
-  const formYear = props.year;
+  const { year, defaultDay } = props;
+  const current = byDay.get(defaultDay);
+  const settingsByDay = new Map(props.settings.map((settings) => [settings.day, settings]));
+  const settings = settingsByDay.get(defaultDay);
+  const isPublic = (current?.is_public ?? settings?.is_public ?? 1) === 1;
   return (
     <>
       <FlashBox flash={props.flash} />
-      <section class="panel" aria-labelledby="new-h">
-        <h2 id="new-h" style="margin-top:0">
-          記事を登録{props.todayDay ? `（今日は12月${props.todayDay}日）` : ""}
-        </h2>
-        {props.todayDay && byDay.has(props.todayDay) && (
-          <p class="small">
-            今日の分は登録済みです（
-            <a href={`/admin/articles/${byDay.get(props.todayDay)!.id}`}>{displayTitle(byDay.get(props.todayDay)!)}</a>
-            ）。別の日付を選んで登録できます。
-          </p>
-        )}
-        <form method="post" action="/admin/articles" class="stack">
-          <div class="row">
-            <label class="shrink">
-              年
-              <input type="number" name="year" value={String(formYear)} min="2000" max="2100" required style="width:7em" />
-            </label>
-            <label class="shrink">
-              日付
-              <select name="day" required>
-                {DAYS.map((d) => (
-                  <option value={String(d)} selected={d === props.defaultDay}>
-                    12/{d}
-                    {byDay.has(d) ? "（登録済み）" : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <label>
-            ブログ記事の URL
-            <input type="url" name="url" required placeholder="https://..." autofocus inputmode="url" autocomplete="off" />
+      <section class="panel" id="day-form" aria-labelledby="new-h">
+        <h2 id="new-h" style="margin-top:0">{year}年12月{defaultDay}日の記事</h2>
+        <form method="get" action="/admin#day-form" class="row">
+          <input type="hidden" name="year" value={String(year)} />
+          <label class="shrink">
+            日付
+            <select name="day">
+              {DAYS.map((day) => (
+                <option value={String(day)} selected={day === defaultDay}>12/{day}</option>
+              ))}
+            </select>
           </label>
-          <div>
-            <button class="btn primary" type="submit">
-              保存
-            </button>
-          </div>
+          <button class="btn shrink" type="submit">日付を変更</button>
+        </form>
+        <form method="post" action={`/admin/days/${year}/${defaultDay}`} class="stack">
+          {current && <input type="hidden" name="article_id" value={String(current.id)} />}
+          <label>
+            記事URL
+            <input type="url" name="url" value={current?.url ?? ""} readonly={!!current} placeholder="https://..." />
+          </label>
+          {current && <a class="small" href={`/admin/articles/${current.id}`}>記事URL・メタデータを編集</a>}
+          <label>
+            ネタ（管理用）
+            <textarea name="idea" maxlength={2000} rows={3}>{settings?.idea ?? ""}</textarea>
+          </label>
+          <label>
+            下書きURL（管理用）
+            <input type="url" name="draft_url" value={settings?.draft_url ?? ""} placeholder="https://..." />
+          </label>
+          <label class="shrink">
+            公開設定
+            <select name="visibility">
+              <option value="public" selected={isPublic}>公開</option>
+              <option value="private" selected={!isPublic}>非公開</option>
+            </select>
+          </label>
+          <div><button class="btn primary" type="submit">保存</button></div>
         </form>
       </section>
 
@@ -147,7 +150,9 @@ export function AdminYearPage(props: {
             <tr>
               <th>日</th>
               <th>記事</th>
+              <th>公開設定</th>
               <th class="num">B!</th>
+              <th class="num">★</th>
               <th>操作</th>
             </tr>
           </thead>
@@ -162,7 +167,7 @@ export function AdminYearPage(props: {
                   {a ? (
                     <>
                       <td>
-                        <a href={`/${a.calendar_year}/${d}`}>{displayTitle(a)}</a>
+                        {a.is_public === 1 ? <a href={`/${a.calendar_year}/${d}`}>{displayTitle(a)}</a> : displayTitle(a)}
                         <div class="small muted" style="word-break:break-all">
                           {a.url}
                         </div>
@@ -172,20 +177,23 @@ export function AdminYearPage(props: {
                           </div>
                         )}
                       </td>
+                      <td>{a.is_public === 1 ? "公開" : "非公開"}</td>
                       <td class="num">
                         <MetricsStatus a={a} compact />
                       </td>
+                      <td class="num">{a.star_count ?? "未取得"}</td>
                       <td>
-                        <a class="btn" href={`/admin/articles/${a.id}`}>
-                          編集
-                        </a>
+                        <a class="btn" href={`/admin?year=${year}&day=${d}#day-form`}>この日の設定</a>
+                        {" "}<a class="btn" href={`/admin/articles/${a.id}`}>記事を編集</a>
                       </td>
                     </>
                   ) : (
                     <>
-                      <td class="muted">未登録</td>
+                      <td class="muted">{settingsByDay.has(d) ? "記事URL未登録・設定あり" : "未登録"}</td>
+                      <td>{settingsByDay.get(d)?.is_public === 0 ? "非公開" : "—"}</td>
                       <td />
                       <td />
+                      <td><a class="btn" href={`/admin?year=${year}&day=${d}#day-form`}>この日の記事を登録</a></td>
                     </>
                   )}
                 </tr>
@@ -315,6 +323,8 @@ export function AdminEditPage(props: {
           <dd>
             <MetricsStatus a={a} />
           </dd>
+          <dt>スター数</dt>
+          <dd>{a.star_count ?? "未取得"}</dd>
           <dt>履歴件数</dt>
           <dd>{props.metricCount}</dd>
           <dt>メタデータ取得</dt>
