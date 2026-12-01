@@ -148,6 +148,7 @@ describe("公開画面の追加", () => {
       const id = await insertArticle(E.DB, { year: 2025, day: d, url: `https://blog.example.com/${d}` });
       await recordMetric(E.DB, { articleId: id, type: "bookmark", value: d * 10, observedAt: new Date().toISOString(), slot: "x" });
     }
+    await E.DB.prepare("UPDATE articles SET is_public = 1").run();
     const ranking = await (await req("/ranking")).text();
     expect(ranking.indexOf("/2025/3")).toBeLessThan(ranking.indexOf("/2025/1\""));
     expect(ranking).toContain(">20<"); // 中央値

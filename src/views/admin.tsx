@@ -49,7 +49,7 @@ export function AdminYearPage(props: {
   const current = byDay.get(defaultDay);
   const settingsByDay = new Map(props.settings.map((settings) => [settings.day, settings]));
   const settings = settingsByDay.get(defaultDay);
-  const isPublic = (current?.is_public ?? settings?.is_public ?? 1) === 1;
+  const isPublic = (current?.is_public ?? settings?.is_public ?? 0) === 1;
   return (
     <>
       <FlashBox flash={props.flash} />

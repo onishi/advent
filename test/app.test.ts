@@ -97,6 +97,8 @@ describe("記事の登録・編集・削除", () => {
     const path = "/admin/days/2026/2";
     const settings = { idea: "private-idea-marker", draft_url: "https://draft.example/private-marker", visibility: "private" };
     expect((await post(path, settings)).status).toBe(303);
+    const initialForm = await (await req("/admin?year=2026&day=1")).text();
+    expect(initialForm).toMatch(/<option value="private" selected="">非公開/);
     const form = await (await req("/admin?year=2026&day=2")).text();
     expect(form).toContain('name="idea"');
     expect(form).toContain(`>${settings.idea}</td>`);
@@ -135,6 +137,9 @@ describe("記事の登録・編集・削除", () => {
     expect(a?.title).toBe("Title of /a");
     expect(a?.image_url).toBe("https://blog.example.com/ogp.png");
     expect(a?.bookmark_count).toBe(7);
+    expect(a?.is_public).toBe(0);
+    expect((await req("/2026/1")).status).toBe(404);
+    expect((await post("/admin/days/2026/1", { article_id: String(a!.id), visibility: "public" })).status).toBe(303);
     const top = await (await req("/2026")).text();
     expect(top).toContain("Title of /a");
     expect(top).toContain('class="c">B! 7 / ★ 4</span>');
@@ -159,6 +164,7 @@ describe("記事の登録・編集・削除", () => {
     expect(a?.metadata_error).toMatch(/network down/);
     expect(a?.bookmark_count).toBeNull();
     expect(a?.metrics_error).toBeTruthy();
+    await post("/admin/days/2026/2", { article_id: String(a!.id), visibility: "public" });
     // 仮の表示名は URL
     expect(await (await req("/2026/2")).text()).toContain("blog.example.com/b");
   });
@@ -292,12 +298,14 @@ describe("公開画面", () => {
   });
   it("1〜11 月で当年が無ければ直近の公開年", async () => {
     await insertArticle(E.DB, { year: 2025, day: 1, url: "https://blog.example.com/m" });
+    await E.DB.prepare("UPDATE articles SET is_public = 1").run();
     expect(await resolveTopYear(E.DB, new Date("2026-06-01T00:00:00Z"))).toEqual({ year: 2025, fallback: true });
   });
   it("25 マス、アーカイブ、昨年同日リンク、未取得表示", async () => {
     await insertArticle(E.DB, { year: 2025, day: 3, url: "https://blog.example.com/n" });
     const id = await insertArticle(E.DB, { year: 2026, day: 3, url: "https://blog.example.com/o" });
     await E.DB.prepare("UPDATE articles SET title = '<script>alert(1)</script>' WHERE id = ?").bind(id).run();
+    await E.DB.prepare("UPDATE articles SET is_public = 1").run();
     const html = await (await req("/2026")).text();
     expect((html.match(/class="cell /g) ?? []).length).toBe(25);
     expect(html).not.toContain("<script>alert(1)</script>");

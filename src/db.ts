@@ -153,7 +153,7 @@ export async function insertArticle(
   const row = await db
     .prepare(
       `INSERT INTO articles (calendar_year, calendar_day, url, metrics_url, created_at, updated_at, is_public)
-       VALUES (?, ?, ?, ?, ?, ?, COALESCE((SELECT is_public FROM day_settings WHERE year = ? AND day = ?), 1)) RETURNING id`,
+       VALUES (?, ?, ?, ?, ?, ?, COALESCE((SELECT is_public FROM day_settings WHERE year = ? AND day = ?), 0)) RETURNING id`,
     )
     .bind(a.year, a.day, a.url, a.url, t, t, a.year, a.day)
     .first<{ id: number }>();
