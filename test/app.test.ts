@@ -107,12 +107,17 @@ describe("ネタ帳", () => {
     const [a, b] = await ideaIds();
     expect(a.body).toBe("ネタA 続き");
     expect(await (await req("/admin?year=2026")).text()).toContain("ネタB");
+    expect((await post(`/admin/ideas/${b.id}/edit`, { year: "2026", body: "ネタB 改訂" })).status).toBe(303);
+    b.body = "ネタB 改訂";
+    expect((await post(`/admin/ideas/${a.id}/move`, { year: "2026", direction: "up" })).status).toBe(303);
+    const reordered = await (await req("/admin?year=2026")).text();
+    expect(reordered.indexOf(`/admin/ideas/${a.id}/edit`)).toBeLessThan(reordered.indexOf(`/admin/ideas/${b.id}/edit`));
 
     // 空いている日に割り当てるとネタ帳から消え、記事がなければ非公開で作られる
     const r1 = await post(`/admin/ideas/${a.id}/assign`, { year: "2026", day: "20" });
     expect(r1.headers.get("location")).toBe("/admin?year=2026&day=20&m=idea_assigned#day-form");
     expect(await dayIdea(20)).toEqual({ idea: "ネタA 続き", is_public: 0 });
-    expect((await ideaIds()).map((i) => i.body)).toEqual(["ネタB"]);
+    expect(await ideaIds()).toEqual([b]);
 
     const html = await (await req("/admin?year=2026&day=20")).text();
     expect(html).not.toContain("2026/12/20</option>");
@@ -136,6 +141,24 @@ describe("ネタ帳", () => {
 });
 
 describe("記事の登録・編集・削除", () => {
+  it("隣の非公開日とネタ・下書きURLを入れ替え、公開日への移動を拒否する", async () => {
+    const first = { idea: "最初のネタ", draft_url: "https://draft.example/first" };
+    const second = { idea: "次のネタ", draft_url: "https://draft.example/second" };
+    await post("/admin/days/2060/2", first);
+    await post("/admin/days/2060/3", second);
+    const move = () => post("/admin/days/2060/2/move", { direction: "down" });
+    const plans = async () => (await E.DB.prepare(
+      "SELECT day, idea, draft_url FROM day_settings WHERE year = 2060 ORDER BY day",
+    ).all()).results;
+    expect((await move()).headers.get("location")).toContain("m=plan_moved");
+    const swapped = [{ day: 2, ...second }, { day: 3, ...first }];
+    expect(await plans()).toEqual(swapped);
+    const id = await insertArticle(E.DB, { year: 2060, day: 3, url: "https://blog.example.com/protected" });
+    await post(`/admin/articles/${id}/visibility`, { visibility: "public" });
+    expect((await move()).headers.get("location")).toContain("m=plan_unavailable");
+    expect(await plans()).toEqual(swapped);
+  });
+
   it("日別設定を保存し、非公開の記事と管理用項目を公開ページに出さない", async () => {
     const path = "/admin/days/2026/2";
     const settings = { idea: "private-idea-marker", draft_url: "https://draft.example/private-marker" };
@@ -145,7 +168,7 @@ describe("記事の登録・編集・削除", () => {
     expect(initialForm).toContain(`href="${settings.draft_url}" rel="noreferrer">下書き</a>`);
     const form = await (await req("/admin?year=2026&day=2")).text();
     expect(form).toContain('name="idea"');
-    expect(form).toContain(`>${settings.idea}</td>`);
+    expect(form).toContain(`>${settings.idea}<form`);
     expect(form).toContain(settings.draft_url);
     mockFetch();
     const url = "https://blog.example.com/private-article";

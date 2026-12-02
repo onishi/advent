@@ -1,5 +1,5 @@
 import type { MetricPoint } from "../db";
-import { formatJst } from "../time";
+import { toJst } from "../time";
 
 export type ChartView = "both" | "bookmark" | "star";
 
@@ -18,6 +18,13 @@ export function MetricChart({ history, view }: {
   const first = Math.min(...times);
   const last = Math.max(...times);
   const x = (t: number) => first === last ? 320 : 48 + (t - first) / (last - first) * 544;
+  const showYear = toJst(new Date(first)).year !== toJst(new Date(last)).year;
+  const dateLabel = (time: number) => {
+    const { year, month, day } = toJst(new Date(time));
+    return showYear ? `${year}/${month}/${day}` : `${month}/${day}`;
+  };
+  const firstDate = dateLabel(first);
+  const lastDate = dateLabel(last);
 
   return (
     <section id="metric-chart">
@@ -35,7 +42,7 @@ export function MetricChart({ history, view }: {
           </ul>
           <svg class="chart" viewBox="0 0 640 220" role="img" aria-label={series.map(({ key, name, side }) => {
             const point = history[key][history[key].length - 1];
-            return `${name}（${side}）: ${formatJst(point.observed_at)}時点で${point.value}件`;
+            return `${name}（${side}）: ${dateLabel(Date.parse(point.observed_at))}時点で${point.value}件`;
           }).join("、")}>
             {[16, 102, 188].map((y) => <line class="axis" x1="48" x2="592" y1={y} y2={y} />)}
             {series.map(({ key }) => {
@@ -55,8 +62,14 @@ export function MetricChart({ history, view }: {
                 </g>
               );
             })}
-            <text x="48" y="212">{formatJst(new Date(first).toISOString())}</text>
-            {first !== last && <text x="592" y="212" text-anchor="end">{formatJst(new Date(last).toISOString())}</text>}
+            {firstDate === lastDate ? (
+              <text x="320" y="212" text-anchor="middle">{firstDate}</text>
+            ) : (
+              <>
+                <text x="48" y="212">{firstDate}</text>
+                <text x="592" y="212" text-anchor="end">{lastDate}</text>
+              </>
+            )}
           </svg>
         </>
       )}

@@ -1,0 +1,2 @@
+ALTER TABLE ideas ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+UPDATE ideas SET position = id;

@@ -47,7 +47,7 @@ export interface Idea {
 }
 
 export async function listIdeas(db: D1Database): Promise<Idea[]> {
-  const { results } = await db.prepare("SELECT id, body, created_at FROM ideas ORDER BY id DESC").all<Idea>();
+  const { results } = await db.prepare("SELECT id, body, created_at FROM ideas ORDER BY position DESC").all<Idea>();
   return results;
 }
 
@@ -56,7 +56,46 @@ export async function getIdea(db: D1Database, id: number): Promise<Idea | null> 
 }
 
 export async function addIdea(db: D1Database, body: string): Promise<void> {
-  await db.prepare("INSERT INTO ideas (body, created_at) VALUES (?, ?)").bind(body, now()).run();
+  await db.prepare("INSERT INTO ideas (body, created_at, position) SELECT ?, ?, COALESCE(MAX(position), 0) + 1 FROM ideas")
+    .bind(body, now()).run();
+}
+
+export async function updateIdea(db: D1Database, id: number, body: string): Promise<boolean> {
+  const result = await db.prepare("UPDATE ideas SET body = ? WHERE id = ?").bind(body, id).run();
+  return result.meta.changes === 1;
+}
+
+export async function moveIdea(db: D1Database, id: number, direction: "up" | "down"): Promise<void> {
+  const comparison = direction === "up" ? ">" : "<";
+  const order = direction === "up" ? "ASC" : "DESC";
+  await db.prepare(`
+    WITH current AS MATERIALIZED (SELECT position FROM ideas WHERE id = ?1),
+    neighbor AS MATERIALIZED (
+      SELECT id, position FROM ideas WHERE position ${comparison} (SELECT position FROM current)
+      ORDER BY position ${order} LIMIT 1
+    )
+    UPDATE ideas
+    SET position = CASE WHEN id = ?1 THEN (SELECT position FROM neighbor) ELSE (SELECT position FROM current) END
+    WHERE EXISTS (SELECT 1 FROM neighbor) AND id IN (?1, (SELECT id FROM neighbor))
+  `).bind(id).run();
+}
+
+export async function swapDayPlans(db: D1Database, year: number, day: number, otherDay: number): Promise<boolean> {
+  const result = await db.prepare(`
+    WITH plans AS MATERIALIZED (
+      SELECT dates.day, COALESCE(s.idea, '') AS idea, COALESCE(s.draft_url, '') AS draft_url
+      FROM (SELECT ?2 AS day UNION ALL SELECT ?3) dates
+      LEFT JOIN day_settings s ON s.year = ?1 AND s.day = dates.day
+      WHERE NOT EXISTS (
+        SELECT 1 FROM articles WHERE calendar_year = ?1 AND calendar_day IN (?2, ?3) AND is_public = 1
+      )
+    )
+    INSERT INTO day_settings (year, day, idea, draft_url, is_public)
+    SELECT ?1, CASE WHEN day = ?2 THEN ?3 ELSE ?2 END, idea, draft_url, 0
+    FROM plans WHERE EXISTS (SELECT 1 FROM plans WHERE day = ?2 AND (idea <> '' OR draft_url <> ''))
+    ON CONFLICT(year, day) DO UPDATE SET idea = excluded.idea, draft_url = excluded.draft_url
+  `).bind(year, day, otherDay).run();
+  return result.meta.changes === 2;
 }
 
 export async function deleteIdea(db: D1Database, id: number): Promise<void> {

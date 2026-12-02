@@ -144,7 +144,7 @@ export function AdminYearPage(props: {
         </button>
       </form>
 
-      <div class="table-scroll">
+      <div class="table-scroll" id="day-list">
         <table>
           <thead>
             <tr>
@@ -162,12 +162,23 @@ export function AdminYearPage(props: {
             {DAYS.map((d) => {
               const a = byDay.get(d);
               const draftUrl = settingsByDay.get(d)?.draft_url;
+              const canMove = a?.is_public !== 1 && (draftUrl || settingsByDay.get(d)?.idea);
+              const canMoveUp = d > 1 && byDay.get(d - 1)?.is_public !== 1;
+              const canMoveDown = d < 25 && byDay.get(d + 1)?.is_public !== 1;
               return (
                 <tr>
                   <td>
                     <b>{d}</b>
                   </td>
-                  <td class="wrap-anywhere">{settingsByDay.get(d)?.idea || "—"}</td>
+                  <td class="wrap-anywhere">
+                    {settingsByDay.get(d)?.idea || "—"}
+                    {canMove && (canMoveUp || canMoveDown) && (
+                      <form method="post" action={`/admin/days/${year}/${d}/move`} class="row justify-start">
+                        {canMoveUp && <button class="btn shrink" name="direction" value="up" aria-label={`12月${d}日のネタと下書きを前の日へ`}>↑</button>}
+                        {canMoveDown && <button class="btn shrink" name="direction" value="down" aria-label={`12月${d}日のネタと下書きを次の日へ`}>↓</button>}
+                      </form>
+                    )}
+                  </td>
                   {a ? (
                     <>
                       <td>
@@ -239,9 +250,26 @@ function IdeaBook(props: { ideas: Idea[]; year: number; defaultDay: number; sett
         <p class="small muted">ネタはまだありません。</p>
       ) : (
         <ul class="stack idea-list">
-          {props.ideas.map((idea) => (
+          {props.ideas.map((idea, index) => (
             <li class="row items-center">
-              <span class="wrap-anywhere">{idea.body}</span>
+              <div class="wrap-anywhere">
+                {idea.body}
+                <details>
+                  <summary>編集</summary>
+                  <form method="post" action={`/admin/ideas/${idea.id}/edit`} class="row items-center">
+                    <input type="hidden" name="year" value={String(year)} />
+                    <input type="text" name="body" value={idea.body} maxlength={2000} required aria-label="ネタの本文" />
+                    <button class="btn shrink" type="submit">保存</button>
+                  </form>
+                </details>
+              </div>
+              {props.ideas.length > 1 && (
+                <form method="post" action={`/admin/ideas/${idea.id}/move`} class="row shrink">
+                  <input type="hidden" name="year" value={String(year)} />
+                  {index > 0 && <button class="btn shrink" name="direction" value="up">上へ</button>}
+                  {index < props.ideas.length - 1 && <button class="btn shrink" name="direction" value="down">下へ</button>}
+                </form>
+              )}
               {availableDays.length > 0 && <form method="post" action={`/admin/ideas/${idea.id}/assign`} class="row shrink">
                 <input type="hidden" name="year" value={String(year)} />
                 <label class="shrink">

@@ -23,6 +23,9 @@ import {
   deleteIdea,
   getIdea,
   listIdeas,
+  moveIdea,
+  swapDayPlans,
+  updateIdea,
   setCalendarTitle,
   updateArticle,
   type ArticlePatch,
@@ -81,6 +84,10 @@ const FLASH: Record<string, Flash> = {
   bulk_partial: { kind: "error", message: "一部の記事でブックマーク数の取得に失敗しました。失敗した記事は既存の値を維持しています。" },
   bulk_none: { kind: "info", message: "この年には記事がありません。" },
   idea_added: { kind: "info", message: "ネタ帳に追加しました。" },
+  idea_updated: { kind: "info", message: "ネタを更新しました。" },
+  idea_moved: { kind: "info", message: "ネタ帳の順番を変更しました。" },
+  plan_moved: { kind: "info", message: "ネタと下書きURLを移動しました。" },
+  plan_unavailable: { kind: "error", message: "移動できませんでした。対象の日付と公開状態を確認してください。" },
   idea_assigned: { kind: "info", message: "ネタを割り当てました。" },
   idea_unavailable: { kind: "error", message: "割り当てできませんでした。ネタ帳と日付の空きを確認してください。" },
   idea_deleted: { kind: "info", message: "ネタ帳から削除しました。" },
@@ -215,6 +222,33 @@ admin.post("/ideas", async (c) => {
   if (!text || text.length > 2000) return c.text("ネタは1〜2000文字で入力してください", 400);
   await addIdea(c.env.DB, text);
   return c.redirect(ideasBack(body, "idea_added"), 303);
+});
+
+admin.post("/ideas/:id/edit", async (c) => {
+  const body = await c.req.parseBody();
+  const text = String(body.body ?? "").replace(/\s*[\r\n]+\s*/g, " ").trim();
+  if (!text || text.length > 2000) return c.text("ネタは1〜2000文字で入力してください", 400);
+  if (!(await updateIdea(c.env.DB, Number(c.req.param("id")), text))) return c.notFound();
+  return c.redirect(ideasBack(body, "idea_updated"), 303);
+});
+
+admin.post("/ideas/:id/move", async (c) => {
+  const body = await c.req.parseBody();
+  const { direction } = body;
+  if (direction !== "up" && direction !== "down") return c.text("移動方向が不正です", 400);
+  await moveIdea(c.env.DB, Number(c.req.param("id")), direction);
+  return c.redirect(ideasBack(body, "idea_moved"), 303);
+});
+
+admin.post("/days/:year/:day/move", async (c) => {
+  const year = Number(c.req.param("year"));
+  const day = Number(c.req.param("day"));
+  const { direction } = await c.req.parseBody();
+  if (direction !== "up" && direction !== "down") return c.text("移動方向が不正です", 400);
+  const otherDay = day + (direction === "up" ? -1 : 1);
+  if (!isValidYear(year) || !isValidDay(day) || !isValidDay(otherDay)) return c.notFound();
+  const moved = await swapDayPlans(c.env.DB, year, day, otherDay);
+  return c.redirect(`/admin?year=${year}&day=${moved ? otherDay : day}&m=${moved ? "plan_moved" : "plan_unavailable"}#day-list`, 303);
 });
 
 admin.post("/ideas/:id/assign", async (c) => {
