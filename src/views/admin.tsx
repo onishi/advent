@@ -250,17 +250,14 @@ function IdeaBook(props: { ideas: Idea[]; year: number; defaultDay: number; sett
         <ul class="stack idea-list">
           {props.ideas.map((idea, index) => (
             <li class="row items-center">
-              <div class="wrap-anywhere">
-                {idea.body}
-                <details>
-                  <summary>編集</summary>
-                  <form method="post" action={`/admin/ideas/${idea.id}/edit`} class="row items-center">
-                    <input type="hidden" name="year" value={String(year)} />
-                    <input type="text" name="body" value={idea.body} maxlength={2000} required aria-label="ネタの本文" />
-                    <button class="btn shrink" type="submit">保存</button>
-                  </form>
-                </details>
-              </div>
+              <form method="post" action={`/admin/ideas/${idea.id}/edit`} class="row items-center">
+                <input type="hidden" name="year" value={String(year)} />
+                <label>
+                  <span class="sr">ネタの本文</span>
+                  <input type="text" name="body" value={idea.body} maxlength={2000} required />
+                </label>
+                <button class="btn shrink" type="submit">保存</button>
+              </form>
               {props.ideas.length > 1 && (
                 <form method="post" action={`/admin/ideas/${idea.id}/move`} class="row shrink">
                   <input type="hidden" name="year" value={String(year)} />
