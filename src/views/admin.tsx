@@ -261,8 +261,8 @@ function IdeaBook(props: { ideas: Idea[]; year: number; defaultDay: number; sett
               {props.ideas.length > 1 && (
                 <form method="post" action={`/admin/ideas/${idea.id}/move`} class="row shrink">
                   <input type="hidden" name="year" value={String(year)} />
-                  {index > 0 && <button class="btn shrink" name="direction" value="up">上へ</button>}
-                  {index < props.ideas.length - 1 && <button class="btn shrink" name="direction" value="down">下へ</button>}
+                  <button class="btn shrink" name="direction" value="up" disabled={index === 0}>上へ</button>
+                  <button class="btn shrink" name="direction" value="down" disabled={index === props.ideas.length - 1}>下へ</button>
                 </form>
               )}
               {availableDays.length > 0 && <form method="post" action={`/admin/ideas/${idea.id}/assign`} class="row shrink">
