@@ -20,7 +20,7 @@ function MetricsStatus({ a, compact }: { a: ArticleWithCount; compact?: boolean 
   return (
     <>
       {a.bookmark_count === null ? <span class="muted">未取得</span> : <b>{a.bookmark_count}</b>}
-      <div class="small muted">最終成功 {formatJst(a.bookmark_observed_at)}</div>
+      {!compact && <div class="small muted">最終成功 {formatJst(a.bookmark_observed_at)}</div>}
       {a.metrics_error &&
         (compact ? (
           <div class="small err" title={a.metrics_error}>
@@ -145,13 +145,13 @@ export function AdminYearPage(props: {
       </form>
 
       <div class="table-scroll" id="day-list">
-        <table>
+        <table class="admin-day-table">
           <thead>
             <tr>
               <th>日</th>
               <th>ネタ</th>
               <th>記事</th>
-              <th>公開設定</th>
+              <th>状態</th>
               <th class="num">B!</th>
               <th class="num">★</th>
               <th class="num">文字数</th>
@@ -161,6 +161,7 @@ export function AdminYearPage(props: {
           <tbody>
             {DAYS.map((d) => {
               const a = byDay.get(d);
+              const articleTitle = a?.title?.trim() || "タイトル未取得";
               const draftUrl = settingsByDay.get(d)?.draft_url;
               const canMove = a?.is_public !== 1 && (draftUrl || settingsByDay.get(d)?.idea);
               const canMoveUp = d > 1 && byDay.get(d - 1)?.is_public !== 1;
@@ -173,7 +174,7 @@ export function AdminYearPage(props: {
                   <td class="wrap-anywhere">
                     {settingsByDay.get(d)?.idea || "—"}
                     {canMove && (canMoveUp || canMoveDown) && (
-                      <form method="post" action={`/admin/days/${year}/${d}/move`} class="row justify-start">
+                      <form method="post" action={`/admin/days/${year}/${d}/move`} class="row justify-start day-move">
                         {canMoveUp && <button class="btn shrink" name="direction" value="up" aria-label={`12月${d}日のネタと下書きを前の日へ`}>↑</button>}
                         {canMoveDown && <button class="btn shrink" name="direction" value="down" aria-label={`12月${d}日のネタと下書きを次の日へ`}>↓</button>}
                       </form>
@@ -181,25 +182,22 @@ export function AdminYearPage(props: {
                   </td>
                   {a ? (
                     <>
-                      <td>
-                        {a.is_public === 1 ? <a href={`/${a.calendar_year}/${d}`}>{displayTitle(a)}</a> : displayTitle(a)}
-                        <div class="small muted break-all">
-                          {a.url}
-                        </div>
+                      <td class="wrap-anywhere">
+                        {a.is_public === 1 ? <a href={`/${a.calendar_year}/${d}`}>{articleTitle}</a> : articleTitle}
                         {a.metadata_error && (
                           <div class="small err" title={a.metadata_error}>
                             メタデータ取得失敗
                           </div>
                         )}
                       </td>
-                      <td>{a.is_public === 1 ? "公開" : "非公開"}</td>
+                      <td class="day-state">{a.is_public === 1 ? <strong>公開</strong> : <span class="muted">非公開</span>}</td>
                       <td class="num">
                         <MetricsStatus a={a} compact />
                       </td>
                       <td class="num">{a.star_count ?? "未取得"}</td>
                       <td class="num">{a.character_count === null ? "未取得" : a.character_count.toLocaleString("ja-JP")}</td>
                       <td>
-                        <a class="btn" href={`/admin/articles/${a.id}`}>記事の編集</a>
+                        <a class="btn day-action" href={`/admin/articles/${a.id}`}>編集</a>
                       </td>
                     </>
                   ) : (
@@ -208,14 +206,14 @@ export function AdminYearPage(props: {
                         {draftUrl ? (
                           <a href={draftUrl} rel="noreferrer">下書き</a>
                         ) : (
-                          <span class="muted">{settingsByDay.has(d) ? "記事URL未登録・設定あり" : "未登録"}</span>
+                          <span class="muted">未登録</span>
                         )}
                       </td>
-                      <td>{settingsByDay.get(d)?.is_public === 0 ? "非公開" : "—"}</td>
+                      <td class="day-state muted">{settingsByDay.get(d)?.is_public === 0 ? "非公開" : "—"}</td>
                       <td />
                       <td />
                       <td />
-                      <td><a class="btn" href={`/admin?year=${year}&day=${d}#day-form`}>この日の設定</a></td>
+                      <td><a class="btn day-action" href={`/admin?year=${year}&day=${d}#day-form`}>設定</a></td>
                     </>
                   )}
                 </tr>
