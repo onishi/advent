@@ -171,15 +171,7 @@ export function AdminYearPage(props: {
                   <td>
                     <b>{d}</b>
                   </td>
-                  <td class="wrap-anywhere">
-                    {settingsByDay.get(d)?.idea || "—"}
-                    {canMove && (canMoveUp || canMoveDown) && (
-                      <form method="post" action={`/admin/days/${year}/${d}/move`} class="row justify-start day-move">
-                        {canMoveUp && <button class="btn shrink" name="direction" value="up" aria-label={`12月${d}日のネタと下書きを前の日へ`}>↑</button>}
-                        {canMoveDown && <button class="btn shrink" name="direction" value="down" aria-label={`12月${d}日のネタと下書きを次の日へ`}>↓</button>}
-                      </form>
-                    )}
-                  </td>
+                  <td class="wrap-anywhere">{settingsByDay.get(d)?.idea || "—"}</td>
                   {a ? (
                     <>
                       <td class="wrap-anywhere">
@@ -196,9 +188,6 @@ export function AdminYearPage(props: {
                       </td>
                       <td class="num">{a.star_count ?? "未取得"}</td>
                       <td class="num">{a.character_count === null ? "未取得" : a.character_count.toLocaleString("ja-JP")}</td>
-                      <td>
-                        <a class="btn day-action" href={`/admin/articles/${a.id}`}>編集</a>
-                      </td>
                     </>
                   ) : (
                     <>
@@ -213,9 +202,21 @@ export function AdminYearPage(props: {
                       <td />
                       <td />
                       <td />
-                      <td><a class="btn day-action" href={`/admin?year=${year}&day=${d}#day-form`}>設定</a></td>
                     </>
                   )}
+                  <td>
+                    <div class="day-actions">
+                      {canMove && (canMoveUp || canMoveDown) && (
+                        <form method="post" action={`/admin/days/${year}/${d}/move`} class="day-move">
+                          <button class="btn" name="direction" value="up" disabled={!canMoveUp} aria-label={`12月${d}日のネタと下書きを前の日へ`}>↑</button>
+                          <button class="btn" name="direction" value="down" disabled={!canMoveDown} aria-label={`12月${d}日のネタと下書きを次の日へ`}>↓</button>
+                        </form>
+                      )}
+                      <a class="btn day-action" href={a ? `/admin/articles/${a.id}` : `/admin?year=${year}&day=${d}#day-form`}>
+                        {a ? "編集" : "設定"}
+                      </a>
+                    </div>
+                  </td>
                 </tr>
               );
             })}

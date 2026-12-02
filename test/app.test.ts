@@ -168,7 +168,7 @@ describe("記事の登録・編集・削除", () => {
     expect(initialForm).toContain(`href="${settings.draft_url}" rel="noreferrer">下書き</a>`);
     const form = await (await req("/admin?year=2026&day=2")).text();
     expect(form).toContain('name="idea"');
-    expect(form).toContain(`>${settings.idea}<form`);
+    expect(form).toContain(`>${settings.idea}</td>`);
     expect(form).toContain(settings.draft_url);
     mockFetch();
     const url = "https://blog.example.com/private-article";
