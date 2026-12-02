@@ -120,10 +120,10 @@ describe("ネタ帳", () => {
     expect(await ideaIds()).toEqual([b]);
 
     const html = await (await req("/admin?year=2026&day=20")).text();
-    expect(html).not.toContain("2026/12/20</option>");
-    expect(html).toContain("2026/12/21</option>");
-    expect(html).toContain("前の日（12/19）");
-    expect(html).toContain("次の日（12/21）");
+    expect(html).not.toContain("2026/12/20(日)</option>");
+    expect(html).toContain("2026/12/21(月)</option>");
+    expect(html).toContain("前の日（12/19(土)）");
+    expect(html).toContain("次の日（12/21(月)）");
     expect(html.indexOf('id="ideas"')).toBeGreaterThan(html.indexOf("</table>"));
 
     // 表示後に埋まった日への割り当ても、両方のネタを保持する

@@ -2,6 +2,11 @@ import type { ArticleWithCount, DaySettings, Idea } from "../db";
 import { formatJst } from "../time";
 import { DAYS, displayTitle } from "./public";
 
+function decemberDay(year: number, day: number): string {
+  const weekday = "日月火水木金土"[new Date(Date.UTC(year, 11, day)).getUTCDay()];
+  return `${day}(${weekday})`;
+}
+
 export interface Flash {
   kind: "info" | "error";
   message: string;
@@ -54,7 +59,7 @@ export function AdminYearPage(props: {
     <>
       <FlashBox flash={props.flash} />
       <section class="panel" id="day-form" aria-labelledby="new-h">
-        <h2 id="new-h" class="mt-0">{year}年12月{defaultDay}日の記事</h2>
+        <h2 id="new-h" class="mt-0">{year}年12月{decemberDay(year, defaultDay)}の記事</h2>
         <div class="row items-center mb-12">
           <form method="get" action="/admin#day-form" class="row items-center shrink day-picker">
             <input type="hidden" name="year" value={String(year)} />
@@ -62,15 +67,15 @@ export function AdminYearPage(props: {
               日付
               <select name="day">
                 {DAYS.map((day) => (
-                  <option value={String(day)} selected={day === defaultDay}>12/{day}</option>
+                  <option value={String(day)} selected={day === defaultDay}>12/{decemberDay(year, day)}</option>
                 ))}
               </select>
             </label>
             <button class="btn shrink" type="submit">日付を変更</button>
           </form>
           <nav class="day-picker-nav shrink" aria-label="日付の移動">
-            {defaultDay > 1 && <a href={`/admin?year=${year}&day=${defaultDay - 1}#day-form`}>← 前の日（12/{defaultDay - 1}）</a>}
-            {defaultDay < 25 && <a href={`/admin?year=${year}&day=${defaultDay + 1}#day-form`}>次の日（12/{defaultDay + 1}） →</a>}
+            {defaultDay > 1 && <a href={`/admin?year=${year}&day=${defaultDay - 1}#day-form`}>← 前の日（12/{decemberDay(year, defaultDay - 1)}）</a>}
+            {defaultDay < 25 && <a href={`/admin?year=${year}&day=${defaultDay + 1}#day-form`}>次の日（12/{decemberDay(year, defaultDay + 1)}） →</a>}
           </nav>
         </div>
         <form method="post" action={`/admin/days/${year}/${defaultDay}`} class="stack">
@@ -169,7 +174,7 @@ export function AdminYearPage(props: {
               return (
                 <tr>
                   <td>
-                    <b>{d}</b>
+                    <b class="day-state">{decemberDay(year, d)}</b>
                   </td>
                   <td class="wrap-anywhere">{settingsByDay.get(d)?.idea || "—"}</td>
                   {a ? (
@@ -273,7 +278,7 @@ function IdeaBook(props: { ideas: Idea[]; year: number; defaultDay: number; sett
                   <select name="day">
                     {availableDays.map((day) => (
                       <option value={String(day)} selected={day === props.defaultDay}>
-                        {year}/12/{day}
+                        {year}/12/{decemberDay(year, day)}
                       </option>
                     ))}
                   </select>
@@ -333,7 +338,7 @@ export function AdminEditPage(props: {
       </p>
       <FlashBox flash={props.flash} />
       <h1 class="admin-heading">
-        {a.calendar_year}/12/{a.calendar_day} — {displayTitle(a)}
+        {a.calendar_year}/12/{decemberDay(a.calendar_year, a.calendar_day)} — {displayTitle(a)}
       </h1>
 
       <form method="post" action={`/admin/articles/${a.id}/visibility`} class="row items-center mb-12">
