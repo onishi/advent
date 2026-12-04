@@ -21,6 +21,11 @@ export async function listDaySettings(db: D1Database, year: number): Promise<Day
   return results;
 }
 
+export function getDaySettings(db: D1Database, year: number, day: number): Promise<DaySettings | null> {
+  return db.prepare("SELECT day, idea, draft_url, is_public FROM day_settings WHERE year = ? AND day = ?")
+    .bind(year, day).first<DaySettings>();
+}
+
 export async function saveDaySettings(
   db: D1Database, year: number, settings: Omit<DaySettings, "is_public">, newUrl: string | null,
 ): Promise<number | null> {

@@ -52,52 +52,10 @@ export function AdminYearPage(props: {
 }) {
   const byDay = new Map(props.articles.map((a) => [a.calendar_day, a]));
   const { year, defaultDay } = props;
-  const current = byDay.get(defaultDay);
   const settingsByDay = new Map(props.settings.map((settings) => [settings.day, settings]));
-  const settings = settingsByDay.get(defaultDay);
   return (
     <>
       <FlashBox flash={props.flash} />
-      <section class="panel" id="day-form" aria-labelledby="new-h">
-        <h2 id="new-h" class="mt-0">{year}年12月{decemberDay(year, defaultDay)}の記事</h2>
-        <div class="row items-center mb-12">
-          <form method="get" action="/admin#day-form" class="row items-center shrink day-picker">
-            <input type="hidden" name="year" value={String(year)} />
-            <label class="option-label shrink">
-              日付
-              <select name="day">
-                {DAYS.map((day) => (
-                  <option value={String(day)} selected={day === defaultDay}>12/{decemberDay(year, day)}</option>
-                ))}
-              </select>
-            </label>
-            <button class="btn shrink" type="submit">日付を変更</button>
-          </form>
-          <nav class="day-picker-nav shrink" aria-label="日付の移動">
-            {defaultDay > 1 && <a href={`/admin?year=${year}&day=${defaultDay - 1}#day-form`}>← 前の日（12/{decemberDay(year, defaultDay - 1)}）</a>}
-            {defaultDay < 25 && <a href={`/admin?year=${year}&day=${defaultDay + 1}#day-form`}>次の日（12/{decemberDay(year, defaultDay + 1)}） →</a>}
-          </nav>
-        </div>
-        <form method="post" action={`/admin/days/${year}/${defaultDay}`} class="stack">
-          {current && <input type="hidden" name="article_id" value={String(current.id)} />}
-          <label>
-            記事URL
-            <input type="url" name="url" value={current?.url ?? ""} readonly={!!current} placeholder="https://..." />
-          </label>
-          {current && <a class="small" href={`/admin/articles/${current.id}`}>記事URL・メタデータを編集</a>}
-          <label>
-            ネタ（管理用）
-            <input type="text" name="idea" maxlength={2000} value={(settings?.idea ?? "").replace(/\s*[\r\n]+\s*/g, " ")} />
-          </label>
-          <label>
-            下書きURL（管理用）
-            <input type="url" name="draft_url" value={settings?.draft_url ?? ""} placeholder="https://..." />
-          </label>
-          <div><button class="btn primary" type="submit">保存</button></div>
-        </form>
-      </section>
-
-
       <div class="row items-center mb-12">
         <h2 class="m-0">{props.year} 年</h2>
         <form method="get" action="/admin" class="row shrink">
@@ -217,8 +175,8 @@ export function AdminYearPage(props: {
                           <button class="btn" name="direction" value="down" disabled={!canMoveDown} aria-label={`12月${d}日のネタと下書きを次の日へ`}>↓</button>
                         </form>
                       )}
-                      <a class="btn day-action" href={a ? `/admin/articles/${a.id}` : `/admin?year=${year}&day=${d}#day-form`}>
-                        {a ? "編集" : "設定"}
+                      <a class="btn day-action" href={a ? `/admin/articles/${a.id}` : `/admin/days/${year}/${d}`}>
+                        編集
                       </a>
                       {a && (
                         <a class="btn day-action" href={`/admin/articles/${a.id}#delete-article`} aria-label={`12月${d}日の記事を削除`}>
@@ -326,9 +284,65 @@ export function valuesFromArticle(a: ArticleWithCount): EditValues {
   };
 }
 
+function DayNavigation({ year, day }: { year: number; day: number }) {
+  return (
+    <nav class="day-picker-nav small mb-12" aria-label="日付の移動">
+      <a href={`/admin?year=${year}#day-list`}>← {year} 年の一覧</a>
+      {day > 1 && <a href={`/admin/days/${year}/${day - 1}`}>← 前の日（12/{decemberDay(year, day - 1)}）</a>}
+      {day < 25 && <a href={`/admin/days/${year}/${day + 1}`}>次の日（12/{decemberDay(year, day + 1)}） →</a>}
+    </nav>
+  );
+}
+
+function DaySettingsForm({ year, day, settings, articleId }: {
+  year: number;
+  day: number;
+  settings: DaySettings | null;
+  articleId?: number;
+}) {
+  return (
+    <form method="post" action={`/admin/days/${year}/${day}`} class="stack">
+      {articleId === undefined ? (
+        <label>
+          記事URL
+          <input type="url" name="url" placeholder="https://..." />
+        </label>
+      ) : <input type="hidden" name="article_id" value={String(articleId)} />}
+      <label>
+        ネタ（管理用）
+        <input type="text" name="idea" maxlength={2000} value={(settings?.idea ?? "").replace(/\s*[\r\n]+\s*/g, " ")} />
+      </label>
+      <label>
+        下書きURL（管理用）
+        <input type="url" name="draft_url" value={settings?.draft_url ?? ""} placeholder="https://..." />
+      </label>
+      <div><button class="btn primary" type="submit">{articleId === undefined ? "保存" : "ネタ・下書きを保存"}</button></div>
+    </form>
+  );
+}
+
+export function AdminDayPage({ year, day, settings, flash }: {
+  year: number;
+  day: number;
+  settings: DaySettings | null;
+  flash: Flash | null;
+}) {
+  return (
+    <>
+      <DayNavigation year={year} day={day} />
+      <FlashBox flash={flash} />
+      <h1 class="admin-heading">{year}年12月{decemberDay(year, day)}の記事</h1>
+      <section class="panel">
+        <DaySettingsForm year={year} day={day} settings={settings} />
+      </section>
+    </>
+  );
+}
+
 export function AdminEditPage(props: {
   article: ArticleWithCount;
   values: EditValues;
+  settings: DaySettings | null;
   metricCount: number;
   needsHistoryChoice?: boolean;
   flash?: Flash | null;
@@ -336,11 +350,7 @@ export function AdminEditPage(props: {
   const { article: a, values: v } = props;
   return (
     <>
-      <p class="small">
-        <a href={`/admin?year=${a.calendar_year}`}>← {a.calendar_year} 年の一覧</a>
-        {" · "}
-        <a href={`/admin?year=${a.calendar_year}&day=${a.calendar_day}#day-form`}>ネタ・下書きURL・公開設定</a>
-      </p>
+      <DayNavigation year={a.calendar_year} day={a.calendar_day} />
       <FlashBox flash={props.flash} />
       <h1 class="admin-heading">
         {a.calendar_year}/12/{decemberDay(a.calendar_year, a.calendar_day)} — {displayTitle(a)}
@@ -426,6 +436,11 @@ export function AdminEditPage(props: {
             </button>
           </div>
         </form>
+      </section>
+
+      <section class="panel" id="day-settings">
+        <h2 class="mt-0">ネタ・下書き</h2>
+        <DaySettingsForm year={a.calendar_year} day={a.calendar_day} settings={props.settings} articleId={a.id} />
       </section>
 
       <section class="panel">

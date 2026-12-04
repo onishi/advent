@@ -115,15 +115,16 @@ describe("ネタ帳", () => {
 
     // 空いている日に割り当てるとネタ帳から消え、記事がなければ非公開で作られる
     const r1 = await post(`/admin/ideas/${a.id}/assign`, { year: "2026", day: "20" });
-    expect(r1.headers.get("location")).toBe("/admin?year=2026&day=20&m=idea_assigned#day-form");
+    expect(r1.headers.get("location")).toBe("/admin/days/2026/20?m=idea_assigned");
     expect(await dayIdea(20)).toEqual({ idea: "ネタA 続き", is_public: 0 });
     expect(await ideaIds()).toEqual([b]);
 
     const html = await (await req("/admin?year=2026&day=20")).text();
     expect(html).not.toContain("2026/12/20(日)</option>");
     expect(html).toContain("2026/12/21(月)</option>");
-    expect(html).toContain("前の日（12/19(土)）");
-    expect(html).toContain("次の日（12/21(月)）");
+    const dayForm = await (await req("/admin/days/2026/20")).text();
+    expect(dayForm).toContain("前の日（12/19(土)）");
+    expect(dayForm).toContain("次の日（12/21(月)）");
     expect(html.indexOf('id="ideas"')).toBeGreaterThan(html.indexOf("</table>"));
 
     // 表示後に埋まった日への割り当ても、両方のネタを保持する
@@ -162,19 +163,27 @@ describe("記事の登録・編集・削除", () => {
   it("日別設定を保存し、非公開の記事と管理用項目を公開ページに出さない", async () => {
     const path = "/admin/days/2026/2";
     const settings = { idea: "private-idea-marker", draft_url: "https://draft.example/private-marker" };
-    expect((await post(path, settings)).status).toBe(303);
+    expect((await post(path, settings)).headers.get("location")).toBe(`${path}?m=updated`);
     const initialForm = await (await req("/admin?year=2026&day=1")).text();
     expect(initialForm).not.toContain('name="visibility"');
     expect(initialForm).toContain(`href="${settings.draft_url}" rel="noreferrer">下書き</a>`);
     const form = await (await req("/admin?year=2026&day=2")).text();
-    expect(form).toContain('name="idea"');
+    expect(form).not.toContain('name="idea"');
+    expect(form).not.toContain('name="draft_url"');
+    expect(form).toContain(`href="${path}">編集</a>`);
+    const dayForm = await (await req(path)).text();
+    expect(dayForm).toContain(`name="idea" maxlength="2000" value="${settings.idea}"`);
+    expect(dayForm).toContain(settings.draft_url);
     expect(form).toContain(`>${settings.idea}</td>`);
     expect(form).toContain(settings.draft_url);
     mockFetch();
     const url = "https://blog.example.com/private-article";
-    expect((await post(path, { ...settings, url })).status).toBe(303);
+    const created = await post(path, { ...settings, url });
+    expect(created.status).toBe(303);
     const article = await getArticleByDay(E.DB, 2026, 2);
     expect(article?.star_count).toBe(4);
+    expect(created.headers.get("location")).toBe(`/admin/articles/${article!.id}?m=updated#day-settings`);
+    expect((await req(path)).headers.get("location")).toBe(`/admin/articles/${article!.id}`);
     const listing = await (await req("/admin?year=2026")).text();
     expect(listing).toContain(`href="/admin/articles/${article!.id}">編集</a>`);
     expect(listing).not.toContain(url);
@@ -182,6 +191,8 @@ describe("記事の登録・編集・削除", () => {
     expect(listing).not.toContain(`href="${settings.draft_url}"`);
     const edit = await (await req(`/admin/articles/${article!.id}`)).text();
     expect(edit).toContain('name="title"');
+    expect(edit).toContain(`name="idea" maxlength="2000" value="${settings.idea}"`);
+    expect(edit).toContain(settings.draft_url);
     expect(edit).toContain('name="description"');
     expect((await req("/2026/2")).status).toBe(404);
     for (const publicPath of ["/2026", "/2026?view=list", "/archive", "/ranking"]) {
@@ -192,7 +203,10 @@ describe("記事の登録・編集・削除", () => {
     }
     const editPath = `/admin/articles/${article!.id}`;
     expect((await post(`${editPath}/visibility`, { visibility: "public" })).status).toBe(303);
-    expect((await post(path, { ...settings, article_id: String(article!.id) })).status).toBe(303);
+    const saved = await post(path, { ...settings, idea: "更新したネタ", article_id: String(article!.id) });
+    expect(saved.status).toBe(303);
+    expect(saved.headers.get("location")).toBe(`${editPath}?m=updated#day-settings`);
+    expect(await (await req(editPath)).text()).toContain('value="更新したネタ"');
     const published = await req("/2026/2");
     expect(published.status).toBe(200);
     const html = await published.text();
@@ -205,7 +219,7 @@ describe("記事の登録・編集・削除", () => {
     expect(await (await req(editPath)).text()).toContain("公開する");
     expect((await post(`${editPath}/visibility`, { visibility: "public" })).status).toBe(303);
     expect((await req("/2026/2")).status).toBe(200);
-    expect(await (await req("/admin?year=2026&day=2")).text()).toContain(settings.idea);
+    expect(await (await req("/admin?year=2026&day=2")).text()).toContain("更新したネタ");
   });
 
   it("URL だけで登録し、メタデータ補完と初回計測を行う", async () => {

@@ -10,6 +10,7 @@ import {
   getArticle,
   getArticleByDay,
   getCalendar,
+  getDaySettings,
   insertArticle,
   listAllArticlesWithCount,
   listArticlesByYear,
@@ -40,6 +41,7 @@ import { adventDayToday, isValidDay, isValidYear, toJst } from "./time";
 import { normalizeHttpUrl, parseHostList } from "./url";
 import {
   AdminBulkPage,
+  AdminDayPage,
   AdminEditPage,
   AdminMarkdownPage,
   AdminYearPage,
@@ -177,12 +179,23 @@ admin.get("/", async (c) => {
   );
 });
 
+admin.get("/days/:year/:day", async (c) => {
+  const year = Number(c.req.param("year"));
+  const day = Number(c.req.param("day"));
+  if (!isValidYear(year) || !isValidDay(day)) return c.notFound();
+  const article = await getArticleByDay(c.env.DB, year, day);
+  const m = c.req.query("m");
+  if (article) return c.redirect(`/admin/articles/${article.id}${m ? `?m=${encodeURIComponent(m)}` : ""}`, 302);
+  const settings = await getDaySettings(c.env.DB, year, day);
+  return page(c, <AdminDayPage year={year} day={day} settings={settings} flash={flashFrom(m)} />, `${year}年12月${day}日`);
+});
+
 admin.post("/days/:year/:day", async (c) => {
   const year = Number(c.req.param("year"));
   const day = Number(c.req.param("day"));
   if (!isValidYear(year) || !isValidDay(day)) return c.notFound();
   const body = await c.req.parseBody();
-  const back = `/admin?year=${year}&day=${day}#day-form`;
+  const back = `/admin/days/${year}/${day}`;
   const fail = (message: string) => page(c, <p class="flash error">{message} <a href={back}>戻る</a></p>, "エラー", 400);
   const draft = String(body.draft_url ?? "").trim();
   const draftUrl = draft ? normalizeHttpUrl(draft) : "";
@@ -207,7 +220,10 @@ admin.post("/days/:year/:day", async (c) => {
     const created = await getArticle(c.env.DB, id);
     if (created) c.executionCtx.waitUntil(measureNow(c.env.DB, created, new Date(), "initial").catch(() => undefined));
   }
-  return c.redirect(`/admin?year=${year}&day=${day}&m=updated#day-form`, 303);
+  const articleId = article?.id ?? id;
+  return c.redirect(articleId === null
+    ? `${back}?m=updated`
+    : `/admin/articles/${articleId}?m=updated#day-settings`, 303);
 });
 
 /** ネタ帳の操作後は、操作していた年の管理画面のネタ帳に戻る */
@@ -261,7 +277,7 @@ admin.post("/ideas/:id/assign", async (c) => {
   if (!(await assignIdea(c.env.DB, idea.id, year, day))) {
     return c.redirect(ideasBack(body, "idea_unavailable"), 303);
   }
-  return c.redirect(`/admin?year=${year}&day=${day}&m=idea_assigned#day-form`, 303);
+  return c.redirect(`/admin/days/${year}/${day}?m=idea_assigned`, 303);
 });
 
 admin.post("/ideas/:id/delete", async (c) => {
@@ -432,12 +448,17 @@ async function loadArticle(c: { req: { param: (k: string) => string }; env: Env 
 admin.get("/articles/:id", async (c) => {
   const a = await loadArticle(c);
   if (!a) return c.notFound();
+  const [settings, metricCount] = await Promise.all([
+    getDaySettings(c.env.DB, a.calendar_year, a.calendar_day),
+    countMetrics(c.env.DB, a.id),
+  ]);
   return page(
     c,
     <AdminEditPage
       article={a}
       values={valuesFromArticle(a)}
-      metricCount={await countMetrics(c.env.DB, a.id)}
+      settings={settings}
+      metricCount={metricCount}
       flash={flashFrom(c.req.query("m"))}
     />,
     displayTitleSafe(a),
@@ -473,12 +494,13 @@ admin.post("/articles/:id", async (c) => {
     character_count: String(body.character_count ?? "").trim(),
   };
   const metricCount = await countMetrics(c.env.DB, a.id);
-  const fail = (message: string, needsHistoryChoice = false) =>
+  const fail = async (message: string, needsHistoryChoice = false) =>
     page(
       c,
       <AdminEditPage
         article={a}
         values={values}
+        settings={await getDaySettings(c.env.DB, a.calendar_year, a.calendar_day)}
         metricCount={metricCount}
         needsHistoryChoice={needsHistoryChoice}
         flash={{ kind: "error", message }}
