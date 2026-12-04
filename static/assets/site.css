@@ -94,8 +94,6 @@ h2{font-size:20px;margin:40px 0 12px}
 .muted{color:var(--muted)}
 .small{font-size:13px}
 .daynav{display:flex;justify-content:space-between;gap:8px;margin:24px 0;font-size:14px}
-.day-picker,.day-picker-nav{max-width:100%}
-.day-picker select{width:auto}
 .day-picker-nav{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:14px}
 .article-hero{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .article-hero .body{padding:16px}
