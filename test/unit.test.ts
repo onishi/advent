@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { chunkUrls, fetchBookmarkCounts } from "../src/hatena";
-import { extractMetadata } from "../src/metadata";
+import { extractMetadata, fetchMetadata } from "../src/metadata";
 import { slotFor } from "../src/metrics";
 import { adventDayToday, dailySlot, dayState, formatJst, hourlySlot, toJst } from "../src/time";
 import { hatenaEntryUrl, isSafeFetchTarget, normalizeHttpUrl } from "../src/url";
@@ -137,6 +137,14 @@ describe("extractMetadata", () => {
     expect(m.title).toBe("T");
     expect(m.imageUrl).toBeNull();
     expect(m.publishedAt).toBe("2025-12-03T01:00:00.000Z");
+  });
+  it("文字数は実体参照を 1 文字として数える", async () => {
+    const html = `<html><head><title>T</title></head><body>
+      <div class="entry-content"><p>A&middot;B &amp; C&hearts;D&#x30A2;</p><script>x()</script></div></body></html>`;
+    const fetchFn = async () => new Response(html, { headers: { "Content-Type": "text/html" } });
+    const m = await fetchMetadata("https://blog.example.com/entry/1", { fetchFn });
+    // A · B & C ♥ D ア
+    expect(m.characterCount).toBe(8);
   });
 });
 

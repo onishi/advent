@@ -9,7 +9,37 @@ export interface PageMetadata {
   publishedAt: string | null;
 }
 
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+const ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+  middot: "·",
+  bull: "•",
+  hellip: "…",
+  ndash: "–",
+  mdash: "—",
+  lsquo: "‘",
+  rsquo: "’",
+  ldquo: "“",
+  rdquo: "”",
+  laquo: "«",
+  raquo: "»",
+  times: "×",
+  divide: "÷",
+  yen: "¥",
+  copy: "©",
+  reg: "®",
+  trade: "™",
+  deg: "°",
+  plusmn: "±",
+  larr: "←",
+  rarr: "→",
+  uarr: "↑",
+  darr: "↓",
+};
 
 function decodeEntities(s: string): string {
   return s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e: string) => {
@@ -105,7 +135,8 @@ export async function fetchMetadata(
     .transform(new Response(res.text));
   await rewriter.transform(content).arrayBuffer();
   const body = textBySelector
-    .map((chunks) => decodeEntities(chunks.join("")).replace(/\s/g, ""))
+    // 表にない名前付き実体参照（&xxx;）も 1 文字として数える
+    .map((chunks) => decodeEntities(chunks.join("")).replace(/&[a-z][a-z0-9]*;/gi, "?").replace(/\s/g, ""))
     .find((text) => text.length > 0);
   return { ...metadata, characterCount: body ? Array.from(body).length : null };
 }
