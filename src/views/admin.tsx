@@ -220,6 +220,11 @@ export function AdminYearPage(props: {
                       <a class="btn day-action" href={a ? `/admin/articles/${a.id}` : `/admin?year=${year}&day=${d}#day-form`}>
                         {a ? "編集" : "設定"}
                       </a>
+                      {a && (
+                        <a class="btn day-action" href={`/admin/articles/${a.id}#delete-article`} aria-label={`12月${d}日の記事を削除`}>
+                          削除
+                        </a>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -451,8 +456,8 @@ export function AdminEditPage(props: {
         </div>
       </section>
 
-      <section class="panel">
-        <h2 class="mt-0">削除</h2>
+      <section class="panel" id="delete-article">
+        <h2 class="mt-0">記事の削除</h2>
         <form method="post" action={`/admin/articles/${a.id}/delete`} class="stack">
           <label class="option-label">
             <input type="checkbox" name="confirm" value="yes" required /> この記事と反響履歴を削除する
