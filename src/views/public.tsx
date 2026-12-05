@@ -1,4 +1,4 @@
-import type { ArticleWithCount, MetricPoint } from "../db";
+import type { ArticleWithCount, MetricPoint, SameDayArticle } from "../db";
 import { dayState, formatJst } from "../time";
 import { hatenaEntryUrl, urlLabel } from "../url";
 import { countStats, formatChars, formatNumber, rankArticles, totalChars } from "../stats";
@@ -374,7 +374,7 @@ export function ArticlePage(props: {
   article: ArticleWithCount | null;
   history: Record<"bookmark" | "star", MetricPoint[]>;
   chartView: ChartView;
-  lastYear: ArticleWithCount | null;
+  sameDayArticles: SameDayArticle[];
   prev: ArticleWithCount | null;
   next: ArticleWithCount | null;
 }) {
@@ -435,11 +435,15 @@ export function ArticlePage(props: {
           </div>
         </article>
       )}
-      {props.lastYear && (
-        <div class="panel mt-24">
-          <div class="muted small">{year - 1}年の同じ日</div>
-          <a href={`/${year - 1}/${day}`}>{displayTitle(props.lastYear)}</a>
-        </div>
+      {props.sameDayArticles.length > 0 && (
+        <nav class="panel mt-24" aria-labelledby="same-day-heading">
+          <h2 id="same-day-heading" class="mt-0">同日の他の年</h2>
+          <ul>
+            {props.sameDayArticles.map((article) => (
+              <li><a href={`/${article.calendar_year}/${day}`}>{article.calendar_year}年 · {displayTitle(article)}</a></li>
+            ))}
+          </ul>
+        </nav>
       )}
       <nav class="daynav" aria-label="日付の移動">
         <span>

@@ -364,6 +364,15 @@ export async function latestPublishedYear(db: D1Database): Promise<number | null
   return r?.y ?? null;
 }
 
+export type SameDayArticle = Pick<ArticleWithCount, "calendar_year" | "title" | "url">;
+
+export async function listPublicArticlesOnSameDay(db: D1Database, year: number, day: number): Promise<SameDayArticle[]> {
+  const { results } = await db.prepare(
+    "SELECT calendar_year, title, url FROM articles WHERE calendar_day = ? AND calendar_year != ? AND is_public = 1 ORDER BY calendar_year DESC",
+  ).bind(day, year).all<SameDayArticle>();
+  return results;
+}
+
 export async function publishedYears(db: D1Database, publicOnly = false): Promise<number[]> {
   const { results } = await db
     .prepare(`SELECT DISTINCT calendar_year AS y FROM articles ${publicOnly ? "WHERE is_public = 1" : ""} ORDER BY y DESC`)
