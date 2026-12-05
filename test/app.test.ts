@@ -404,7 +404,7 @@ describe("公開画面", () => {
     await E.DB.prepare("UPDATE articles SET is_public = 1").run();
     expect(await resolveTopYear(E.DB, new Date("2026-06-01T00:00:00Z"))).toBe(2025);
   });
-  it("25 マス、アーカイブ、昨年同日リンク、未取得表示", async () => {
+  it("25 マス、アーカイブ、他の年の同日リンク、未取得表示", async () => {
     await insertArticle(E.DB, { year: 2025, day: 3, url: "https://blog.example.com/n" });
     const id = await insertArticle(E.DB, { year: 2026, day: 3, url: "https://blog.example.com/o" });
     await E.DB.prepare("UPDATE articles SET title = '<script>alert(1)</script>' WHERE id = ?").bind(id).run();
@@ -418,7 +418,12 @@ describe("公開画面", () => {
     expect(html).toContain("未取得");
     expect(html).toContain('<link rel="canonical" href="https://advent.example/2026"');
     const detail = await (await req("/2026/3")).text();
+    await insertArticle(E.DB, { year: 2024, day: 3, url: "https://blog.example.com/private-same-day" });
     expect(detail).toContain('href="/2025/3"');
+    const olderDetail = await (await req("/2025/3")).text();
+    expect(olderDetail).toContain("同日の他の年");
+    expect(olderDetail).toContain('href="/2026/3"');
+    expect(olderDetail).not.toContain('href="/2024/3"');
     const archive = await (await req("/archive")).text();
     expect(archive).toContain('href="/2025"');
     expect(archive).toContain('href="/2026"');

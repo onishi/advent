@@ -2,12 +2,12 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { admin } from "./admin";
 import {
-  getArticleByDay,
   getCalendar,
   getMetricHistory,
   latestPublishedYear,
   listAllArticlesWithCount,
   listArticlesByYear,
+  listPublicArticlesOnSameDay,
   listYearStats,
   publishedYears,
   type Env,
@@ -136,7 +136,10 @@ app.get("/:year{[0-9]{4}}/:day{[0-9]{1,2}}", async (c) => {
   const day = Number(c.req.param("day"));
   if (!isValidYear(year) || !isValidDay(day)) return c.notFound();
   const db = c.env.DB;
-  const [articles, lastYear] = await Promise.all([listArticlesByYear(db, year, true), getArticleByDay(db, year - 1, day, true)]);
+  const [articles, sameDayArticles] = await Promise.all([
+    listArticlesByYear(db, year, true),
+    listPublicArticlesOnSameDay(db, year, day),
+  ]);
   const article = articles.find((a) => a.calendar_day === day) ?? null;
   const [bookmark, star] = article
     ? await Promise.all([getMetricHistory(db, article.id), getMetricHistory(db, article.id, "star")])
@@ -158,7 +161,7 @@ app.get("/:year{[0-9]{4}}/:day{[0-9]{1,2}}", async (c) => {
         image: article?.image_url ?? null,
       }}
     >
-      <ArticlePage year={year} day={day} article={article} history={{ bookmark, star }} chartView={chartView} lastYear={lastYear} prev={prev} next={next} />
+      <ArticlePage year={year} day={day} article={article} history={{ bookmark, star }} chartView={chartView} sameDayArticles={sameDayArticles} prev={prev} next={next} />
     </Layout>,
     article ? 200 : 404,
   );
