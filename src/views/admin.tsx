@@ -125,8 +125,12 @@ export function AdminYearPage(props: {
             {DAYS.map((d) => {
               const a = byDay.get(d);
               const articleTitle = a?.title?.trim() || "タイトル未取得";
-              const draftUrl = settingsByDay.get(d)?.draft_url;
-              const canMove = a?.is_public !== 1 && (draftUrl || settingsByDay.get(d)?.idea);
+              const settings = settingsByDay.get(d);
+              const draftUrl = settings?.draft_url;
+              const deleteUrl = a?.is_public === 1
+                ? `/admin/articles/${a.id}#delete-article`
+                : a || settings?.idea || draftUrl ? `/admin/days/${year}/${d}/delete` : null;
+              const canMove = a?.is_public !== 1 && (draftUrl || settings?.idea);
               const canMoveUp = d > 1 && byDay.get(d - 1)?.is_public !== 1;
               const canMoveDown = d < 25 && byDay.get(d + 1)?.is_public !== 1;
               return (
@@ -134,7 +138,7 @@ export function AdminYearPage(props: {
                   <td>
                     <b class="day-state">{decemberDay(year, d)}</b>
                   </td>
-                  <td class="wrap-anywhere">{settingsByDay.get(d)?.idea || "—"}</td>
+                  <td class="wrap-anywhere">{settings?.idea || "—"}</td>
                   {a ? (
                     <>
                       <td class="wrap-anywhere">
@@ -161,7 +165,7 @@ export function AdminYearPage(props: {
                           <span class="muted">未登録</span>
                         )}
                       </td>
-                      <td class="day-state muted">{settingsByDay.get(d)?.is_public === 0 ? "非公開" : "—"}</td>
+                      <td class="day-state muted">{settings?.is_public === 0 ? "非公開" : "—"}</td>
                       <td />
                       <td />
                       <td />
@@ -178,8 +182,8 @@ export function AdminYearPage(props: {
                       <a class="btn day-action" href={a ? `/admin/articles/${a.id}` : `/admin/days/${year}/${d}`}>
                         編集
                       </a>
-                      {a && (
-                        <a class="btn day-action" href={`/admin/articles/${a.id}#delete-article`} aria-label={`12月${d}日の記事を削除`}>
+                      {deleteUrl && (
+                        <a class="btn day-action" href={deleteUrl} aria-label={`12月${d}日の${a?.is_public === 1 ? "記事" : "登録内容"}を削除`}>
                           削除
                         </a>
                       )}

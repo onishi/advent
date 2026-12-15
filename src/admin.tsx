@@ -5,6 +5,7 @@ import { authorize } from "./auth";
 import {
   countMetrics,
   deleteArticle,
+  deletePrivateDay,
   deleteMetrics,
   findArticleByUrl,
   getArticle,
@@ -254,6 +255,49 @@ admin.post("/ideas/:id/move", async (c) => {
   if (direction !== "up" && direction !== "down") return c.text("移動方向が不正です", 400);
   await moveIdea(c.env.DB, Number(c.req.param("id")), direction);
   return c.redirect(ideasBack(body, "idea_moved"), 303);
+});
+
+admin.get("/days/:year/:day/delete", async (c) => {
+  const year = Number(c.req.param("year"));
+  const day = Number(c.req.param("day"));
+  if (!isValidYear(year) || !isValidDay(day)) return c.notFound();
+  const [article, settings] = await Promise.all([
+    getArticleByDay(c.env.DB, year, day),
+    getDaySettings(c.env.DB, year, day),
+  ]);
+  if (article?.is_public === 1 || !(article || settings?.idea || settings?.draft_url)) return c.notFound();
+  return page(c, (
+    <section class="panel">
+      <h1>{year}年12月{day}日の登録内容を削除</h1>
+      {settings?.idea && <p class="wrap-anywhere">{settings.idea}</p>}
+      {settings?.draft_url && <p class="wrap-anywhere">{settings.draft_url}</p>}
+      {article && <p class="wrap-anywhere">{article.title || article.url}</p>}
+      <form method="post" action={`/admin/days/${year}/${day}/delete`} class="stack">
+        <input type="hidden" name="article_id" value={article ? String(article.id) : ""} />
+        <label class="option-label">
+          <input type="checkbox" name="confirm" value="yes" required /> この日のネタ・下書きURL{article ? "・非公開記事・反響履歴" : ""}を削除する
+        </label>
+        <div class="row justify-start">
+          <button class="btn danger" type="submit">削除</button>
+          <a href={`/admin?year=${year}#day-list`}>キャンセル</a>
+        </div>
+      </form>
+    </section>
+  ), "削除");
+});
+
+admin.post("/days/:year/:day/delete", async (c) => {
+  const year = Number(c.req.param("year"));
+  const day = Number(c.req.param("day"));
+  if (!isValidYear(year) || !isValidDay(day)) return c.notFound();
+  const { confirm, article_id } = await c.req.parseBody();
+  if (confirm !== "yes") return c.text("削除するには確認チェックを入れてください。", 400);
+  const articleId = article_id === "" ? null : Number(article_id);
+  if (articleId !== null && (!Number.isSafeInteger(articleId) || articleId < 1)) return c.notFound();
+  if (!(await deletePrivateDay(c.env.DB, year, day, articleId))) {
+    return c.text("登録内容または公開状態が変わりました。日付一覧を開き直してください。", 409);
+  }
+  return c.redirect(`/admin?year=${year}&m=deleted#day-list`, 303);
 });
 
 admin.post("/days/:year/:day/move", async (c) => {

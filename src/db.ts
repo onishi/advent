@@ -280,6 +280,18 @@ export async function setArticleVisibility(db: D1Database, id: number, isPublic:
   ]);
 }
 
+export async function deletePrivateDay(db: D1Database, year: number, day: number, articleId: number | null): Promise<boolean> {
+  const privateArticle = "SELECT id FROM articles WHERE calendar_year = ?1 AND calendar_day = ?2 AND id = ?3 AND is_public = 0";
+  const results = await db.batch([
+    db.prepare(`DELETE FROM day_settings WHERE year = ?1 AND day = ?2
+      AND ((?3 IS NULL AND NOT EXISTS (SELECT 1 FROM articles WHERE calendar_year = ?1 AND calendar_day = ?2))
+        OR EXISTS (${privateArticle}))`).bind(year, day, articleId),
+    db.prepare(`DELETE FROM article_metrics WHERE article_id IN (${privateArticle})`).bind(year, day, articleId),
+    db.prepare(`DELETE FROM articles WHERE id IN (${privateArticle})`).bind(year, day, articleId),
+  ]);
+  return results.some((result) => result.meta.changes > 0);
+}
+
 export async function deleteArticle(db: D1Database, id: number): Promise<void> {
   // article_metrics は ON DELETE CASCADE だが、D1 の外部キー設定に依存しないよう明示的に消す
   await db.batch([
