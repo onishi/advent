@@ -27,6 +27,7 @@ body{margin:0;background:var(--bg);color:var(--text);font:16px/1.7 system-ui,-ap
 a{color:var(--link)}
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .wrap{max-width:960px;margin:0 auto;padding:0 16px}
+.admin-theme .wrap{max-width:1440px}
 header.site{border-bottom:1px solid var(--line);padding:12px 0}
 header.site .wrap{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 header.site a.brand{color:var(--text);text-decoration:none;font-weight:600;letter-spacing:.02em}

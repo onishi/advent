@@ -160,6 +160,32 @@ describe("記事の登録・編集・削除", () => {
     expect(await plans()).toEqual(swapped);
   });
 
+  it("日付一覧からネタ・下書きと非公開記事を削除でき、公開済みなら拒否する", async () => {
+    const dayPath = "/admin/days/2061/2";
+    const deletePath = `${dayPath}/delete`;
+    const settings = { idea: "取り下げるネタ", draft_url: "https://draft.example/cancelled" };
+    await post(dayPath, settings);
+    expect(await (await req("/admin?year=2061")).text()).toContain(`href="${deletePath}"`);
+    expect(await (await req(deletePath)).text()).toContain(settings.idea);
+    expect((await post(deletePath, { article_id: "" })).status).toBe(400);
+    expect((await post(deletePath, { article_id: "", confirm: "yes" })).headers.get("location"))
+      .toBe("/admin?year=2061&m=deleted#day-list");
+    expect(await (await req("/admin?year=2061")).text()).not.toContain(settings.idea);
+
+    await post(dayPath, settings);
+    const id = await insertArticle(E.DB, { year: 2061, day: 2, url: "https://blog.example.com/cancelled" });
+    const remove = () => post(deletePath, { article_id: String(id), confirm: "yes" });
+    await post(`/admin/articles/${id}/visibility`, { visibility: "public" });
+    expect((await remove()).status).toBe(409);
+    expect((await getArticleByDay(E.DB, 2061, 2))?.id).toBe(id);
+    expect(await (await req("/admin?year=2061")).text()).toContain(settings.idea);
+
+    await post(`/admin/articles/${id}/visibility`, { visibility: "private" });
+    expect((await remove()).status).toBe(303);
+    expect(await getArticleByDay(E.DB, 2061, 2)).toBeNull();
+    expect(await (await req("/admin?year=2061")).text()).not.toContain(settings.idea);
+  });
+
   it("日別設定を保存し、非公開の記事と管理用項目を公開ページに出さない", async () => {
     const path = "/admin/days/2026/2";
     const settings = { idea: "private-idea-marker", draft_url: "https://draft.example/private-marker" };
