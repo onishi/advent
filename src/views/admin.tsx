@@ -126,10 +126,9 @@ export function AdminYearPage(props: {
               const a = byDay.get(d);
               const articleTitle = a?.title?.trim() || "タイトル未取得";
               const settings = settingsByDay.get(d);
-              const draftUrl = settings?.draft_url;
               const deleteUrl = a?.is_public === 1
                 ? `/admin/articles/${a.id}#delete-article`
-                : a || settings?.idea || draftUrl ? `/admin/days/${year}/${d}/delete` : null;
+                : settings ? `/admin/days/${year}/${d}/delete` : null;
               const canMove = a?.is_public !== 1 && Boolean(settings);
               const canMoveUp = d > 1 && byDay.get(d - 1)?.is_public !== 1;
               const canMoveDown = d < 25 && byDay.get(d + 1)?.is_public !== 1;
@@ -143,6 +142,7 @@ export function AdminYearPage(props: {
                     <>
                       <td class="wrap-anywhere">
                         {a.is_public === 1 ? <a href={`/${a.calendar_year}/${d}`}>{articleTitle}</a> : articleTitle}
+                        {a.is_public === 0 && <DraftLinks item={settings} />}
                         {a.metadata_error && (
                           <div class="small err" title={a.metadata_error}>
                             メタデータ取得失敗
@@ -159,11 +159,9 @@ export function AdminYearPage(props: {
                   ) : (
                     <>
                       <td>
-                        {draftUrl ? (
-                          <a href={draftUrl} rel="noreferrer">下書き</a>
-                        ) : (
-                          <span class="muted">未登録</span>
-                        )}
+                        {settings?.draft_url || settings?.preview_url
+                          ? <DraftLinks item={settings} />
+                          : <span class="muted">未登録</span>}
                       </td>
                       <td class="day-state muted">{settings?.is_public === 0 ? "非公開" : "—"}</td>
                       <td />
@@ -215,7 +213,7 @@ function IdeaBook(props: { ideas: Idea[]; year: number; defaultDay: number; sett
           <span class="sr">新しいネタ</span>
           <input type="text" name="body" maxlength={2000} placeholder="新しいネタ" />
         </label>
-        <label>下書きURL <input type="url" name="draft_url" /></label>
+        <DraftInputs />
         <button class="btn shrink" type="submit">追加</button>
       </form>
       {props.ideas.length > 0 && availableDays.length === 0 && <p class="small muted">割り当てられる日がありません。</p>}
@@ -231,10 +229,10 @@ function IdeaBook(props: { ideas: Idea[]; year: number; defaultDay: number; sett
                   <span class="sr">ネタの本文</span>
                   <input type="text" name="body" value={idea.body} maxlength={2000} />
                 </label>
-                <label>下書きURL <input type="url" name="draft_url" value={idea.draft_url} /></label>
+                <DraftInputs item={idea} />
                 <button class="btn shrink" type="submit">保存</button>
               </form>
-              {idea.draft_url && <a href={idea.draft_url} rel="noreferrer">下書き</a>}
+              <DraftLinks item={idea} />
               {idea.url && <a href={idea.url} rel="noreferrer">記事</a>}
               {props.ideas.length > 1 && (
                 <form method="post" action={`/admin/ideas/${idea.id}/move`} class="row shrink">
@@ -315,6 +313,27 @@ function ReturnToIdeas({ year, day, compact = false }: { year: number; day: numb
   );
 }
 
+type DraftUrls = Pick<DaySettings, "draft_url" | "preview_url">;
+
+function DraftInputs({ item }: { item?: DraftUrls | null }) {
+  return (
+    <>
+      <label>下書きURL <input type="url" name="draft_url" value={item?.draft_url ?? ""} /></label>
+      <label>プレビューURL <input type="url" name="preview_url" value={item?.preview_url ?? ""} /></label>
+    </>
+  );
+}
+
+function DraftLinks({ item }: { item?: DraftUrls | null }) {
+  if (!item?.draft_url && !item?.preview_url) return null;
+  return (
+    <div class="draft-links">
+      {item.draft_url && <a href={item.draft_url} rel="noreferrer">下書き</a>}
+      {item.preview_url && <a href={item.preview_url} rel="noreferrer">プレビュー</a>}
+    </div>
+  );
+}
+
 function DaySettingsForm({ year, day, settings, articleId }: {
   year: number;
   day: number;
@@ -333,10 +352,8 @@ function DaySettingsForm({ year, day, settings, articleId }: {
         ネタ（管理用）
         <input type="text" name="idea" maxlength={2000} value={(settings?.idea ?? "").replace(/\s*[\r\n]+\s*/g, " ")} />
       </label>
-      <label>
-        下書きURL（管理用）
-        <input type="url" name="draft_url" value={settings?.draft_url ?? ""} placeholder="https://..." />
-      </label>
+      <DraftInputs item={settings} />
+      <DraftLinks item={settings} />
       <div><button class="btn primary" type="submit">{articleId === undefined ? "保存" : "ネタ・下書きを保存"}</button></div>
     </form>
   );

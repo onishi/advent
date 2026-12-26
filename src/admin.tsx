@@ -192,6 +192,11 @@ admin.get("/days/:year/:day", async (c) => {
   return page(c, <AdminDayPage year={year} day={day} settings={settings} flash={flashFrom(m)} />, `${year}年12月${day}日`);
 });
 
+function optionalHttpUrl(value: unknown): string | null {
+  const url = String(value ?? "").trim();
+  return url ? normalizeHttpUrl(url) : "";
+}
+
 admin.post("/days/:year/:day", async (c) => {
   const year = Number(c.req.param("year"));
   const day = Number(c.req.param("day"));
@@ -199,9 +204,10 @@ admin.post("/days/:year/:day", async (c) => {
   const body = await c.req.parseBody();
   const back = `/admin/days/${year}/${day}`;
   const fail = (message: string) => page(c, <p class="flash error">{message} <a href={back}>戻る</a></p>, "エラー", 400);
-  const draft = String(body.draft_url ?? "").trim();
-  const draftUrl = draft ? normalizeHttpUrl(draft) : "";
+  const draftUrl = optionalHttpUrl(body.draft_url);
+  const previewUrl = optionalHttpUrl(body.preview_url);
   if (draftUrl === null) return fail("下書きURLは http または https で入力してください。");
+  if (previewUrl === null) return fail("プレビューURLは http または https で入力してください。");
   const article = await getArticleByDay(c.env.DB, year, day);
   if (!article && body.article_id) return fail("記事が変更されています。画面を開き直してください。");
   if (article && String(article.id) !== body.article_id) return fail("記事が変更されています。画面を開き直してください。");
@@ -213,7 +219,7 @@ admin.post("/days/:year/:day", async (c) => {
   if (idea.length > 2000) return fail("ネタは2000文字以内で入力してください。");
   let id: number | null;
   try {
-    id = await saveDaySettings(c.env.DB, year, { day, idea, draft_url: draftUrl }, url, article?.id ?? null);
+    id = await saveDaySettings(c.env.DB, year, { day, idea, draft_url: draftUrl, preview_url: previewUrl }, url, article?.id ?? null);
   } catch {
     return fail("保存できませんでした。画面を開き直して再試行してください。");
   }
@@ -237,25 +243,27 @@ function ideasBack(body: Record<string, unknown>, m: string): string {
 admin.post("/ideas", async (c) => {
   const body = await c.req.parseBody();
   const text = String(body.body ?? "").replace(/\s*[\r\n]+\s*/g, " ").trim();
-  const rawDraft = String(body.draft_url ?? "").trim();
-  const draft = rawDraft ? normalizeHttpUrl(rawDraft) : "";
+  const draft = optionalHttpUrl(body.draft_url);
+  const preview = optionalHttpUrl(body.preview_url);
+  if (preview === null) return c.text("プレビューURLは http または https で入力してください。", 400);
   if (draft === null || text.length > 2000) return c.text("ネタまたは下書きURLが不正です", 400);
-  if (!text && !draft) return c.text("ネタまたは下書きURLを入力してください", 400);
-  await addIdea(c.env.DB, text, draft);
+  if (!text && !draft && !preview) return c.text("ネタ、下書きURL、プレビューURLのいずれかを入力してください", 400);
+  await addIdea(c.env.DB, text, draft, preview);
   return c.redirect(ideasBack(body, "idea_added"), 303);
 });
 
 admin.post("/ideas/:id/edit", async (c) => {
   const body = await c.req.parseBody();
   const text = String(body.body ?? "").replace(/\s*[\r\n]+\s*/g, " ").trim();
-  const rawDraft = String(body.draft_url ?? "").trim();
-  const draft = rawDraft ? normalizeHttpUrl(rawDraft) : "";
+  const draft = optionalHttpUrl(body.draft_url);
+  const preview = optionalHttpUrl(body.preview_url);
+  if (preview === null) return c.text("プレビューURLは http または https で入力してください。", 400);
   if (draft === null || text.length > 2000) return c.text("ネタまたは下書きURLが不正です", 400);
   const id = Number(c.req.param("id"));
   const item = await getIdea(c.env.DB, id);
   if (!item) return c.notFound();
-  if (!text && !draft && !item.url) return c.text("ネタまたは下書きURLを入力してください", 400);
-  if (!(await updateIdea(c.env.DB, id, text, draft))) return c.notFound();
+  if (!text && !draft && !preview && !item.url) return c.text("ネタ、下書きURL、プレビューURLのいずれかを入力してください", 400);
+  if (!(await updateIdea(c.env.DB, id, text, draft, preview))) return c.notFound();
   return c.redirect(ideasBack(body, "idea_updated"), 303);
 });
 
@@ -275,17 +283,18 @@ admin.get("/days/:year/:day/delete", async (c) => {
     getArticleByDay(c.env.DB, year, day),
     getDaySettings(c.env.DB, year, day),
   ]);
-  if (article?.is_public === 1 || !(article || settings?.idea || settings?.draft_url)) return c.notFound();
+  if (article?.is_public === 1 || !settings) return c.notFound();
   return page(c, (
     <section class="panel">
       <h1>{year}年12月{day}日の登録内容を削除</h1>
       {settings?.idea && <p class="wrap-anywhere">{settings.idea}</p>}
-      {settings?.draft_url && <p class="wrap-anywhere">{settings.draft_url}</p>}
+      {settings.draft_url && <p class="wrap-anywhere">{settings.draft_url}</p>}
+      {settings.preview_url && <p class="wrap-anywhere">{settings.preview_url}</p>}
       {article && <p class="wrap-anywhere">{article.title || article.url}</p>}
       <form method="post" action={`/admin/days/${year}/${day}/delete`} class="stack">
         <input type="hidden" name="article_id" value={article ? String(article.id) : ""} />
         <label class="option-label">
-          <input type="checkbox" name="confirm" value="yes" required /> この日のネタ・下書きURL{article ? "・非公開記事・反響履歴" : ""}を削除する
+          <input type="checkbox" name="confirm" value="yes" required /> この日のネタ・下書きURL・プレビューURL{article ? "・非公開記事・反響履歴" : ""}を削除する
         </label>
         <div class="row justify-start">
           <button class="btn danger" type="submit">削除</button>
@@ -352,6 +361,7 @@ admin.get("/ideas/:id/delete", async (c) => {
       <h1>ネタ帳の項目を削除</h1>
       {idea.body && <p class="wrap-anywhere">{idea.body}</p>}
       {idea.draft_url && <p class="wrap-anywhere">{idea.draft_url}</p>}
+      {idea.preview_url && <p class="wrap-anywhere">{idea.preview_url}</p>}
       <p class="wrap-anywhere">{idea.url}</p>
       <form method="post" action={`/admin/ideas/${idea.id}/delete`} class="stack">
         <input type="hidden" name="year" value={isValidYear(year) ? String(year) : ""} />
