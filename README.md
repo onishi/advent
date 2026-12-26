@@ -3,7 +3,10 @@
 毎年12月1日〜25日に書いたブログ記事を、アドベントカレンダー形式で公開する個人用 Web サービス。
 
 - 記事は管理画面から **年・日付・URL を手動登録** する（自動収集はしない）
-- 日ごとにネタと下書きURLを記事登録前から保存できる。両項目は管理画面専用。公開設定を非公開にすると、記事は公開ページ・アーカイブ・ランキングから除外される
+- ネタ・下書きURL・記事URLを1つの項目に保存する。日付を決める前はネタ帳で管理でき、下書きURLだけでも登録できる
+- 日付一覧では1日につき1項目を管理する。空いている日への割り当てや日付変更、隣の非公開日との入れ替えでは、反響履歴を含めて項目全体が移動する
+- 非公開の項目は「ネタに戻す」で日付を外し、ネタ帳の先頭に戻せる。公開中の場合は先に「非公開に戻す」を押す。公開には日付と記事URLが必要で、ネタと下書きURLは管理画面だけに表示する
+- 非公開の日付一覧からの削除は項目ごと削除する。記事編集画面からの削除は記事情報と反響履歴を消し、ネタと下書きURLを残す
 - 登録 URL のタイトル・概要・OGP 画像を補完（失敗しても登録は成功する）
 - はてなブックマーク数を初回・定期（Cron）・手動で取得し、観測履歴を D1 に保存する
 
@@ -126,7 +129,12 @@ npx wrangler d1 create advent
 npm run db:migrate:remote
 ```
 
-スキーマ: `calendars`（年）、`articles`（記事。`(calendar_year, calendar_day)` と `(calendar_year, url)` が一意）、`article_metrics`（観測履歴。`(article_id, metric_type, collection_slot)` が一意、記事削除で連動削除）。日時はすべて UTC の ISO 文字列で保存し、表示と日付判定は JST。
+- `calendars` は年とカレンダーのタイトルを保持する。
+- `articles` は項目のネタ、下書きURL、記事情報、日付、公開状態、ネタ帳の並び順を保持する。ネタ帳の項目の年と日は両方 `NULL` になる。日付のある項目は同じ年・日や同じ年・記事URLで重複できない。
+- `article_metrics` は記事と同じIDで観測履歴を参照する。`(article_id, metric_type, collection_slot)` は一意で、項目を削除すると履歴も削除される。
+- `0005` は既存の記事IDと履歴を引き継ぎ、旧 `day_settings` と `ideas` の内容を項目へ移す。旧テーブルは保存される。
+
+日時は UTC の ISO 文字列で保存し、表示と日付判定は JST。
 
 ## 反響の計測
 
@@ -179,8 +187,8 @@ npx wrangler d1 time-travel info advent
 ## 管理画面のその他の機能
 
 - **ブックマーク数の一括取得**: 年ごとの「全記事のブックマーク数を一括取得」。50 URL ごとに 1 リクエスト。取得できなかった記事は既存値を維持する
-- **エクスポート**: `/admin/export.csv?year=YYYY`（Excel 向け BOM 付き、数式インジェクション対策済み）、`/admin/export.json?year=YYYY`（観測履歴を含む）、`/admin/export.json`（全年）
-- **まとめ Markdown**: `/admin/markdown?year=YYYY`（`&counts=1` でブックマーク数付き）
+- **エクスポート**: `/admin/export.csv?year=YYYY`（Excel 向け BOM 付き、数式インジェクション対策済み）、`/admin/export.json?year=YYYY`（観測履歴を含む）、`/admin/export.csv` と `/admin/export.json`（全年）。日付のない記事は全年の CSV・JSON に年と日を空欄または `null` として含める
+- **まとめ Markdown**: `/admin/markdown?year=YYYY`（`&counts=1` でブックマーク数付き）。年別 CSV・JSON と同じく、指定年の日付がある記事を対象とする
 
 ## 次段階（未実装）
 

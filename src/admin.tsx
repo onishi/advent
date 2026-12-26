@@ -6,14 +6,13 @@ import {
   countMetrics,
   deleteArticle,
   deletePrivateDay,
-  deleteMetrics,
   findArticleByUrl,
   getArticle,
   getArticleByDay,
   getCalendar,
   getDaySettings,
   insertArticle,
-  listAllArticlesWithCount,
+  listExportArticles,
   listArticlesByYear,
   listDaySettings,
   saveDaySettings,
@@ -26,6 +25,7 @@ import {
   getIdea,
   listIdeas,
   moveIdea,
+  returnToIdeas,
   swapDayPlans,
   updateIdea,
   setCalendarTitle,
@@ -89,10 +89,11 @@ const FLASH: Record<string, Flash> = {
   idea_added: { kind: "info", message: "ネタ帳に追加しました。" },
   idea_updated: { kind: "info", message: "ネタを更新しました。" },
   idea_moved: { kind: "info", message: "ネタ帳の順番を変更しました。" },
-  plan_moved: { kind: "info", message: "ネタと下書きURLを移動しました。" },
+  plan_moved: { kind: "info", message: "項目を移動しました。" },
   plan_unavailable: { kind: "error", message: "移動できませんでした。対象の日付と公開状態を確認してください。" },
   idea_assigned: { kind: "info", message: "ネタを割り当てました。" },
   idea_unavailable: { kind: "error", message: "割り当てできませんでした。ネタ帳と日付の空きを確認してください。" },
+  idea_returned: { kind: "info", message: "項目をネタ帳に戻しました。" },
   idea_deleted: { kind: "info", message: "ネタ帳から削除しました。" },
 };
 
@@ -160,7 +161,7 @@ admin.get("/", async (c) => {
   ]);
   const yearOptions = [...new Set([thisYear, year, ...years])].sort((a, b) => b - a);
   const todayDay = adventDayToday(now, year);
-  const filled = new Set(articles.map((a) => a.calendar_day));
+  const filled = new Set(settings.map((item) => item.day));
   const firstEmpty = [...Array(25).keys()].map((i) => i + 1).find((d) => !filled.has(d)) ?? 1;
   const requestedDay = Number(c.req.query("day"));
   const defaultDay = isValidDay(requestedDay) ? requestedDay : todayDay && !filled.has(todayDay) ? todayDay : firstEmpty;
@@ -212,7 +213,7 @@ admin.post("/days/:year/:day", async (c) => {
   if (idea.length > 2000) return fail("ネタは2000文字以内で入力してください。");
   let id: number | null;
   try {
-    id = await saveDaySettings(c.env.DB, year, { day, idea, draft_url: draftUrl }, url);
+    id = await saveDaySettings(c.env.DB, year, { day, idea, draft_url: draftUrl }, url, article?.id ?? null);
   } catch {
     return fail("保存できませんでした。画面を開き直して再試行してください。");
   }
@@ -236,16 +237,25 @@ function ideasBack(body: Record<string, unknown>, m: string): string {
 admin.post("/ideas", async (c) => {
   const body = await c.req.parseBody();
   const text = String(body.body ?? "").replace(/\s*[\r\n]+\s*/g, " ").trim();
-  if (!text || text.length > 2000) return c.text("ネタは1〜2000文字で入力してください", 400);
-  await addIdea(c.env.DB, text);
+  const rawDraft = String(body.draft_url ?? "").trim();
+  const draft = rawDraft ? normalizeHttpUrl(rawDraft) : "";
+  if (draft === null || text.length > 2000) return c.text("ネタまたは下書きURLが不正です", 400);
+  if (!text && !draft) return c.text("ネタまたは下書きURLを入力してください", 400);
+  await addIdea(c.env.DB, text, draft);
   return c.redirect(ideasBack(body, "idea_added"), 303);
 });
 
 admin.post("/ideas/:id/edit", async (c) => {
   const body = await c.req.parseBody();
   const text = String(body.body ?? "").replace(/\s*[\r\n]+\s*/g, " ").trim();
-  if (!text || text.length > 2000) return c.text("ネタは1〜2000文字で入力してください", 400);
-  if (!(await updateIdea(c.env.DB, Number(c.req.param("id")), text))) return c.notFound();
+  const rawDraft = String(body.draft_url ?? "").trim();
+  const draft = rawDraft ? normalizeHttpUrl(rawDraft) : "";
+  if (draft === null || text.length > 2000) return c.text("ネタまたは下書きURLが不正です", 400);
+  const id = Number(c.req.param("id"));
+  const item = await getIdea(c.env.DB, id);
+  if (!item) return c.notFound();
+  if (!text && !draft && !item.url) return c.text("ネタまたは下書きURLを入力してください", 400);
+  if (!(await updateIdea(c.env.DB, id, text, draft))) return c.notFound();
   return c.redirect(ideasBack(body, "idea_updated"), 303);
 });
 
@@ -298,6 +308,14 @@ admin.post("/days/:year/:day/delete", async (c) => {
     return c.text("登録内容または公開状態が変わりました。日付一覧を開き直してください。", 409);
   }
   return c.redirect(`/admin?year=${year}&m=deleted#day-list`, 303);
+});
+
+admin.post("/days/:year/:day/return", async (c) => {
+  const year = Number(c.req.param("year"));
+  const day = Number(c.req.param("day"));
+  if (!isValidYear(year) || !isValidDay(day)) return c.notFound();
+  if (!(await returnToIdeas(c.env.DB, year, day))) return c.text("非公開の項目だけネタ帳に戻せます。", 409);
+  return c.redirect(ideasBack({ year }, "idea_returned"), 303);
 });
 
 admin.post("/days/:year/:day/move", async (c) => {
@@ -451,7 +469,7 @@ function exportYear(q: string | undefined): number | undefined | null {
 admin.get("/export.csv", async (c) => {
   const year = exportYear(c.req.query("year"));
   if (year === null) return c.text("不正な年です", 400);
-  const all = await listAllArticlesWithCount(c.env.DB);
+  const all = await listExportArticles(c.env.DB);
   const rows = year ? all.filter((a) => a.calendar_year === year) : all;
   return c.body(articlesToCsv(rows), 200, {
     "Content-Type": "text/csv; charset=utf-8",
@@ -462,7 +480,7 @@ admin.get("/export.csv", async (c) => {
 admin.get("/export.json", async (c) => {
   const year = exportYear(c.req.query("year"));
   if (year === null) return c.text("不正な年です", 400);
-  const all = await listAllArticlesWithCount(c.env.DB);
+  const all = await listExportArticles(c.env.DB);
   const rows = year ? all.filter((a) => a.calendar_year === year) : all;
   const metrics = await listMetrics(c.env.DB, year);
   return c.body(JSON.stringify(exportJson(rows, metrics, new Date().toISOString()), null, 2), 200, {
@@ -491,7 +509,10 @@ async function loadArticle(c: { req: { param: (k: string) => string }; env: Env 
 
 admin.get("/articles/:id", async (c) => {
   const a = await loadArticle(c);
-  if (!a) return c.notFound();
+  if (!a) {
+    const idea = await getIdea(c.env.DB, Number(c.req.param("id")));
+    return idea?.url ? c.redirect(`/admin#idea-${idea.id}`, 302) : c.notFound();
+  }
   const [settings, metricCount] = await Promise.all([
     getDaySettings(c.env.DB, a.calendar_year, a.calendar_day),
     countMetrics(c.env.DB, a.id),
@@ -519,7 +540,7 @@ admin.post("/articles/:id/visibility", async (c) => {
   const { visibility } = await c.req.parseBody();
   if (visibility !== "public" && visibility !== "private") return c.text("公開設定が不正です", 400);
   const isPublic = visibility === "public";
-  await setArticleVisibility(c.env.DB, article.id, isPublic);
+  if (!(await setArticleVisibility(c.env.DB, article.id, isPublic))) return c.text("公開設定を変更できません。", 409);
   return c.redirect(`/admin/articles/${article.id}?m=${isPublic ? "published" : "unpublished"}`, 303);
 });
 
@@ -574,8 +595,8 @@ admin.post("/articles/:id", async (c) => {
     if (!Number.isInteger(charCount) || charCount < 0) return fail("文字数は 0 以上の整数で入力してください。");
   }
   if (year !== a.calendar_year || day !== a.calendar_day) {
-    const other = await getArticleByDay(c.env.DB, year, day);
-    if (other && other.id !== a.id) return fail(`${year}年12月${day}日には既に別の記事が登録されています。`);
+    const other = await getDaySettings(c.env.DB, year, day);
+    if (other) return fail(`${year}年12月${day}日には既に別の項目が登録されています。`);
   }
   if (url !== a.url || year !== a.calendar_year) {
     const dup = await findArticleByUrl(c.env.DB, year, url);
@@ -593,8 +614,8 @@ admin.post("/articles/:id", async (c) => {
     character_count: charCount,
     metrics_url: metricsUrl ?? url,
   };
+  const history = String(body.history ?? "");
   if (urlChanged) {
-    const history = String(body.history ?? "");
     if (metricCount > 0 && history !== "reset" && history !== "keep") {
       return fail("URL を変更する前に、既存の反響履歴の扱いを選んでください。", true);
     }
@@ -602,12 +623,15 @@ admin.post("/articles/:id", async (c) => {
     if (!metricsUrl || metricsUrl === a.metrics_url) patch.metrics_url = url;
     patch.canonical_url = null;
     if (history === "reset") {
-      await deleteMetrics(c.env.DB, a.id);
       patch.metrics_error = null;
       patch.metrics_attempted_at = null;
     }
   }
-  await updateArticle(c.env.DB, a.id, patch);
+  try {
+    await updateArticle(c.env.DB, a.id, patch, urlChanged && history === "reset");
+  } catch {
+    return fail("保存できませんでした。日付やURLの登録状況を確認してください。");
+  }
   if (urlChanged) {
     await enrichMetadata(c.env, a.id, url, false);
     const updated = await getArticle(c.env.DB, a.id);
