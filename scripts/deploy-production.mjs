@@ -63,7 +63,7 @@ if (query("PRAGMA foreign_key_check").length > 0) throw new Error("外部キー�
 
 const collected = query(`SELECT collection_slot AS slot, COUNT(*) AS count FROM article_metrics
   GROUP BY collection_slot ORDER BY MAX(observed_at) DESC LIMIT 24`);
-console.log(`最近の反響の計測（時刻は UTC）:\n${collected.map((r) => `${r.slot}: ${r.count}件`).join("\n") || "なし"}`);
+console.log(`最近の反響の計測（d は日本の日付、h は UTC の時刻）:\n${collected.map((r) => `${r.slot}: ${r.count}件`).join("\n") || "なし"}`);
 
 if (!apply) {
   await checkSite(siteUrl);
