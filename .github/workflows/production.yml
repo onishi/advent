@@ -1,0 +1,54 @@
+name: 本番に反映（手動）
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "本番に反映する（外したままなら、状態の確認だけ）"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  WRANGLER_SEND_METRICS: "false"
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+jobs:
+  production:
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: 本番の確認と反映
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          APPLY: ${{ inputs.apply }}
+        run: |
+          if [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::production の Environment に CLOUDFLARE_ACCOUNT_ID と CLOUDFLARE_API_TOKEN を登録してください。"
+            exit 1
+          fi
+          if [ "$APPLY" = true ]; then
+            node scripts/deploy-production.mjs --apply
+          else
+            node scripts/deploy-production.mjs
+          fi
