@@ -61,6 +61,10 @@ const leftovers = query("SELECT name FROM sqlite_master WHERE type = 'table' AND
 if (leftovers.length > 0) throw new Error(`マイグレーションの途中の表が残っています: ${leftovers.map((r) => r.name).join(", ")}`);
 if (query("PRAGMA foreign_key_check").length > 0) throw new Error("外部キーの不整合があります");
 
+const collected = query(`SELECT collection_slot AS slot, COUNT(*) AS count FROM article_metrics
+  GROUP BY collection_slot ORDER BY MAX(observed_at) DESC LIMIT 24`);
+console.log(`最近の反響の計測（時刻は UTC）:\n${collected.map((r) => `${r.slot}: ${r.count}件`).join("\n") || "なし"}`);
+
 if (!apply) {
   await checkSite(siteUrl);
   console.log("確認だけで終わります。本番は変えていません。");
