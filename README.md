@@ -159,6 +159,21 @@ npx wrangler login
 npm run deploy
 ```
 
+### GitHub Actions から反映する
+
+Mac がなくても、GitHub の Actions の「本番に反映（手動）」から `main` を反映できる。「本番に反映する」を外したまま実行すると、本番を変えずに状態だけを確かめる。
+
+反映は `scripts/deploy-production.mjs` が、新しい版のアップロードと設定の確認、D1 の bookmark の記録、マイグレーション、公開、件数と公開ページの確認の順に行う。途中で失敗したら止まり、自動では戻さない。公開だけに失敗したときは、もう一度実行すれば続けられる。リポジトリが公開なので、バックアップのファイルは作らず、bookmark を使って D1 の Time Travel で戻す。
+
+準備は、リポジトリの Settings → Environments に `production` を作り、`main` だけを許可して、次の Environment secrets を登録する。
+
+| 名前 | 内容 |
+| --- | --- |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare のアカウント ID |
+| `CLOUDFLARE_API_TOKEN` | 対象のアカウントだけに絞った API トークン。権限は Workers Scripts の編集、D1 の編集、Account Settings の読み取り |
+
+この方法では、`wrangler.jsonc` の `routes` と `triggers` の変更は反映されない。変えたときは手元で `npm run deploy` を実行する。
+
 カスタムドメインは Cloudflare ダッシュボードの Workers → Settings → Domains & Routes で `advent.wagaya.org` を追加する（DNS 変更を伴う）。
 
 ## バックアップ
