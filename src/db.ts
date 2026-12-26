@@ -16,110 +16,133 @@ export interface DaySettings {
 }
 
 export async function listDaySettings(db: D1Database, year: number): Promise<DaySettings[]> {
-  const { results } = await db.prepare("SELECT day, idea, draft_url, is_public FROM day_settings WHERE year = ?")
+  const { results } = await db.prepare("SELECT calendar_day AS day, idea, draft_url, is_public FROM articles WHERE calendar_year = ?")
     .bind(year).all<DaySettings>();
   return results;
 }
 
 export function getDaySettings(db: D1Database, year: number, day: number): Promise<DaySettings | null> {
-  return db.prepare("SELECT day, idea, draft_url, is_public FROM day_settings WHERE year = ? AND day = ?")
+  return db.prepare("SELECT calendar_day AS day, idea, draft_url, is_public FROM articles WHERE calendar_year = ? AND calendar_day = ?")
     .bind(year, day).first<DaySettings>();
 }
 
 export async function saveDaySettings(
-  db: D1Database, year: number, settings: Omit<DaySettings, "is_public">, newUrl: string | null,
+  db: D1Database, year: number, settings: Omit<DaySettings, "is_public">, url: string | null,
+  articleId: number | null,
 ): Promise<number | null> {
   const { day, idea, draft_url } = settings;
-  const statements = [
-    db.prepare(`INSERT INTO day_settings (year, day, idea, draft_url, is_public)
-      VALUES (?, ?, ?, ?, COALESCE((SELECT is_public FROM articles WHERE calendar_year = ? AND calendar_day = ?), 0))
-      ON CONFLICT(year, day) DO UPDATE SET idea=excluded.idea, draft_url=excluded.draft_url, is_public=excluded.is_public`)
-      .bind(year, day, idea, draft_url, year, day),
-  ];
-  if (newUrl) {
-    await ensureCalendar(db, year);
-    statements.push(db.prepare(`INSERT INTO articles (calendar_year, calendar_day, url, metrics_url, is_public, created_at, updated_at)
-      VALUES (?, ?, ?, ?, 0, ?, ?) RETURNING id`).bind(year, day, newUrl, newUrl, now(), now()));
+  if (articleId !== null) {
+    const result = await db.prepare(
+      "UPDATE articles SET idea = ?, draft_url = ? WHERE calendar_year = ? AND calendar_day = ? AND id = ? AND url IS NOT NULL",
+    ).bind(idea, draft_url, year, day, articleId).run();
+    if (!result.meta.changes) throw new Error("Article changed");
+    return null;
   }
-  const results = await db.batch<{ id: number }>(statements);
-  return results[1]?.results[0]?.id ?? null;
+  if (!idea && !draft_url && !url) {
+    await db.prepare("DELETE FROM articles WHERE calendar_year = ? AND calendar_day = ? AND url IS NULL").bind(year, day).run();
+    return null;
+  }
+  await ensureCalendar(db, year);
+  const t = now();
+  const item = await db.prepare(`INSERT INTO articles
+      (calendar_year, calendar_day, idea, draft_url, url, metrics_url, is_public, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
+      ON CONFLICT(calendar_year, calendar_day) DO UPDATE SET
+        idea = excluded.idea, draft_url = excluded.draft_url, url = excluded.url,
+        metrics_url = excluded.metrics_url, updated_at = excluded.updated_at
+      WHERE articles.url IS NULL RETURNING id`)
+    .bind(year, day, idea, draft_url, url, url, t, t).first<{ id: number }>();
+  if (!item) throw new Error("Article changed");
+  return url ? item.id : null;
 }
 
 export interface Idea {
   id: number;
   body: string;
+  draft_url: string;
+  url: string | null;
   created_at: string;
 }
 
+const UNDATED = "calendar_year IS NULL";
+const IDEA_FIELDS = "id, idea AS body, draft_url, url, created_at";
+const TOP_POSITION = "(SELECT COALESCE(MAX(position), 0) + 1 FROM articles WHERE calendar_year IS NULL)";
+
 export async function listIdeas(db: D1Database): Promise<Idea[]> {
-  const { results } = await db.prepare("SELECT id, body, created_at FROM ideas ORDER BY position DESC").all<Idea>();
+  const { results } = await db.prepare(`SELECT ${IDEA_FIELDS} FROM articles WHERE ${UNDATED} ORDER BY position DESC, id DESC`).all<Idea>();
   return results;
 }
 
-export async function getIdea(db: D1Database, id: number): Promise<Idea | null> {
-  return db.prepare("SELECT id, body, created_at FROM ideas WHERE id = ?").bind(id).first<Idea>();
+export function getIdea(db: D1Database, id: number): Promise<Idea | null> {
+  return db.prepare(`SELECT ${IDEA_FIELDS} FROM articles WHERE id = ? AND ${UNDATED}`).bind(id).first<Idea>();
 }
 
-export async function addIdea(db: D1Database, body: string): Promise<void> {
-  await db.prepare("INSERT INTO ideas (body, created_at, position) SELECT ?, ?, COALESCE(MAX(position), 0) + 1 FROM ideas")
-    .bind(body, now()).run();
+export async function addIdea(db: D1Database, body: string, draftUrl: string): Promise<void> {
+  const t = now();
+  await db.prepare(`INSERT INTO articles (idea, draft_url, created_at, updated_at, position, is_public)
+      VALUES (?, ?, ?, ?, ${TOP_POSITION}, 0)`).bind(body, draftUrl, t, t).run();
 }
 
-export async function updateIdea(db: D1Database, id: number, body: string): Promise<boolean> {
-  const result = await db.prepare("UPDATE ideas SET body = ? WHERE id = ?").bind(body, id).run();
-  return result.meta.changes === 1;
+export async function updateIdea(db: D1Database, id: number, body: string, draftUrl: string): Promise<boolean> {
+  const result = await db.prepare(`UPDATE articles SET idea = ?, draft_url = ?, updated_at = ?
+    WHERE id = ? AND ${UNDATED} AND (url IS NOT NULL OR ? <> '' OR ? <> '')`)
+    .bind(body, draftUrl, now(), id, body, draftUrl).run();
+  return result.meta.changes > 0;
 }
 
 export async function moveIdea(db: D1Database, id: number, direction: "up" | "down"): Promise<void> {
   const comparison = direction === "up" ? ">" : "<";
   const order = direction === "up" ? "ASC" : "DESC";
   await db.prepare(`
-    WITH current AS MATERIALIZED (SELECT position FROM ideas WHERE id = ?1),
+    WITH current AS MATERIALIZED (SELECT position FROM articles WHERE id = ?1 AND ${UNDATED}),
     neighbor AS MATERIALIZED (
-      SELECT id, position FROM ideas WHERE position ${comparison} (SELECT position FROM current)
+      SELECT id, position FROM articles WHERE ${UNDATED} AND position ${comparison} (SELECT position FROM current)
       ORDER BY position ${order} LIMIT 1
     )
-    UPDATE ideas
+    UPDATE articles
     SET position = CASE WHEN id = ?1 THEN (SELECT position FROM neighbor) ELSE (SELECT position FROM current) END
     WHERE EXISTS (SELECT 1 FROM neighbor) AND id IN (?1, (SELECT id FROM neighbor))
   `).bind(id).run();
 }
 
 export async function swapDayPlans(db: D1Database, year: number, day: number, otherDay: number): Promise<boolean> {
-  const result = await db.prepare(`
-    WITH plans AS MATERIALIZED (
-      SELECT dates.day, COALESCE(s.idea, '') AS idea, COALESCE(s.draft_url, '') AS draft_url
-      FROM (SELECT ?2 AS day UNION ALL SELECT ?3) dates
-      LEFT JOIN day_settings s ON s.year = ?1 AND s.day = dates.day
-      WHERE NOT EXISTS (
-        SELECT 1 FROM articles WHERE calendar_year = ?1 AND calendar_day IN (?2, ?3) AND is_public = 1
-      )
-    )
-    INSERT INTO day_settings (year, day, idea, draft_url, is_public)
-    SELECT ?1, CASE WHEN day = ?2 THEN ?3 ELSE ?2 END, idea, draft_url, 0
-    FROM plans WHERE EXISTS (SELECT 1 FROM plans WHERE day = ?2 AND (idea <> '' OR draft_url <> ''))
-    ON CONFLICT(year, day) DO UPDATE SET idea = excluded.idea, draft_url = excluded.draft_url
-  `).bind(year, day, otherDay).run();
-  return result.meta.changes === 2;
-}
-
-export async function deleteIdea(db: D1Database, id: number): Promise<void> {
-  await db.prepare("DELETE FROM ideas WHERE id = ?").bind(id).run();
-}
-
-/**
- * ネタが空の日に割り当て、書き込めた場合だけネタ帳から消す。
- */
-export async function assignIdea(db: D1Database, ideaId: number, year: number, day: number): Promise<boolean> {
-  const [assignment] = await db.batch([
-    // 新しく day_settings を作るときの公開設定は、記事があればそれに合わせ、なければ非公開
-    db.prepare(`INSERT INTO day_settings (year, day, idea, is_public)
-      SELECT ?, ?, body, COALESCE((SELECT is_public FROM articles WHERE calendar_year = ? AND calendar_day = ?), 0)
-      FROM ideas WHERE id = ?
-      ON CONFLICT(year, day) DO UPDATE SET idea = excluded.idea WHERE day_settings.idea = ''`).bind(year, day, year, day, ideaId),
-    db.prepare("DELETE FROM ideas WHERE id = ? AND changes() = 1").bind(ideaId),
+  const results = await db.batch([
+    db.prepare("DELETE FROM day_swap_source"),
+    db.prepare(`INSERT INTO day_swap_source SELECT id FROM articles
+      WHERE calendar_year = ?1 AND calendar_day = ?2 AND is_public = 0
+        AND NOT EXISTS (SELECT 1 FROM articles WHERE calendar_year = ?1 AND calendar_day = ?3 AND is_public = 1)`)
+      .bind(year, day, otherDay),
+    db.prepare(`UPDATE articles SET calendar_year = NULL, calendar_day = NULL WHERE id IN (SELECT id FROM day_swap_source)`),
+    db.prepare(`UPDATE articles SET calendar_day = ?2
+      WHERE calendar_year = ?1 AND calendar_day = ?3 AND EXISTS (SELECT 1 FROM day_swap_source)`)
+      .bind(year, day, otherDay),
+    db.prepare(`UPDATE articles SET calendar_year = ?, calendar_day = ? WHERE id IN (SELECT id FROM day_swap_source)`)
+      .bind(year, otherDay),
+    db.prepare("DELETE FROM day_swap_source"),
   ]);
-  return assignment.meta.changes === 1;
+  return results[1].meta.changes > 0;
+}
+
+export async function deleteIdea(db: D1Database, id: number, confirmed: boolean): Promise<boolean> {
+  const result = await db.prepare(`DELETE FROM articles WHERE id = ? AND ${UNDATED} AND (url IS NULL OR ? = 1)`)
+    .bind(id, confirmed ? 1 : 0).run();
+  return result.meta.changes > 0;
+}
+
+export async function assignIdea(db: D1Database, id: number, year: number, day: number): Promise<boolean> {
+  await ensureCalendar(db, year);
+  const result = await db.prepare(`UPDATE articles AS item SET calendar_year = ?2, calendar_day = ?3, updated_at = ?4
+    WHERE id = ?1 AND ${UNDATED} AND NOT EXISTS (
+      SELECT 1 FROM articles WHERE calendar_year = ?2 AND (calendar_day = ?3 OR url = item.url)
+    )`).bind(id, year, day, now()).run();
+  return result.meta.changes > 0;
+}
+
+export async function returnToIdeas(db: D1Database, year: number, day: number): Promise<boolean> {
+  const result = await db.prepare(`UPDATE articles SET calendar_year = NULL, calendar_day = NULL,
+      position = ${TOP_POSITION}, updated_at = ?
+    WHERE calendar_year = ? AND calendar_day = ? AND is_public = 0`).bind(now(), year, day).run();
+  return result.meta.changes > 0;
 }
 
 export interface Article {
@@ -198,7 +221,7 @@ export async function setCalendarTitle(db: D1Database, year: number, title: stri
 
 export async function listArticlesByYear(db: D1Database, year: number, publicOnly = false): Promise<ArticleWithCount[]> {
   const { results } = await db
-    .prepare(`${WITH_COUNT} WHERE a.calendar_year = ? ${publicOnly ? "AND a.is_public = 1" : ""} ORDER BY a.calendar_day`)
+    .prepare(`${WITH_COUNT} WHERE a.url IS NOT NULL AND a.calendar_year = ? ${publicOnly ? "AND a.is_public = 1" : ""} ORDER BY a.calendar_day`)
     .bind(year)
     .all<ArticleWithCount>();
   return results;
@@ -206,13 +229,13 @@ export async function listArticlesByYear(db: D1Database, year: number, publicOnl
 
 export async function getArticleByDay(db: D1Database, year: number, day: number, publicOnly = false): Promise<ArticleWithCount | null> {
   return db
-    .prepare(`${WITH_COUNT} WHERE a.calendar_year = ? AND a.calendar_day = ? ${publicOnly ? "AND a.is_public = 1" : ""}`)
+    .prepare(`${WITH_COUNT} WHERE a.url IS NOT NULL AND a.calendar_year = ? AND a.calendar_day = ? ${publicOnly ? "AND a.is_public = 1" : ""}`)
     .bind(year, day)
     .first<ArticleWithCount>();
 }
 
 export async function getArticle(db: D1Database, id: number): Promise<ArticleWithCount | null> {
-  return db.prepare(`${WITH_COUNT} WHERE a.id = ?`).bind(id).first<ArticleWithCount>();
+  return db.prepare(`${WITH_COUNT} WHERE a.url IS NOT NULL AND a.calendar_year IS NOT NULL AND a.id = ?`).bind(id).first<ArticleWithCount>();
 }
 
 export async function findArticleByUrl(db: D1Database, year: number, url: string): Promise<Article | null> {
@@ -220,7 +243,7 @@ export async function findArticleByUrl(db: D1Database, year: number, url: string
 }
 
 export async function listAllArticles(db: D1Database): Promise<Article[]> {
-  const { results } = await db.prepare("SELECT * FROM articles ORDER BY id").all<Article>();
+  const { results } = await db.prepare("SELECT * FROM articles WHERE url IS NOT NULL AND calendar_year IS NOT NULL ORDER BY id").all<Article>();
   return results;
 }
 
@@ -233,9 +256,12 @@ export async function insertArticle(
   const row = await db
     .prepare(
       `INSERT INTO articles (calendar_year, calendar_day, url, metrics_url, created_at, updated_at, is_public)
-       VALUES (?, ?, ?, ?, ?, ?, COALESCE((SELECT is_public FROM day_settings WHERE year = ? AND day = ?), 0)) RETURNING id`,
+       VALUES (?, ?, ?, ?, ?, ?, 0)
+       ON CONFLICT(calendar_year, calendar_day) DO UPDATE SET
+         url = excluded.url, metrics_url = excluded.metrics_url, updated_at = excluded.updated_at
+       WHERE articles.url IS NULL RETURNING id`,
     )
-    .bind(a.year, a.day, a.url, a.url, t, t, a.year, a.day)
+    .bind(a.year, a.day, a.url, a.url, t, t)
     .first<{ id: number }>();
   return row!.id;
 }
@@ -260,48 +286,43 @@ export type ArticlePatch = Partial<
   >
 >;
 
-export async function updateArticle(db: D1Database, id: number, patch: ArticlePatch): Promise<void> {
+export async function updateArticle(db: D1Database, id: number, patch: ArticlePatch, resetHistory = false): Promise<void> {
   const keys = Object.keys(patch) as (keyof ArticlePatch)[];
   if (keys.length === 0) return;
   if (patch.calendar_year !== undefined) await ensureCalendar(db, patch.calendar_year);
   const sets = keys.map((k) => `${k} = ?`).join(", ");
-  await db
-    .prepare(`UPDATE articles SET ${sets}, updated_at = ? WHERE id = ?`)
-    .bind(...keys.map((k) => patch[k] ?? null), now(), id)
-    .run();
+  const update = db.prepare(`UPDATE articles SET ${sets}, updated_at = ? WHERE id = ? AND url IS NOT NULL`)
+    .bind(...keys.map((k) => patch[k] ?? null), now(), id);
+  if (resetHistory) {
+    await db.batch([update, db.prepare("DELETE FROM article_metrics WHERE article_id = ? AND changes() = 1").bind(id)]);
+  } else {
+    await update.run();
+  }
 }
 
-export async function setArticleVisibility(db: D1Database, id: number, isPublic: boolean): Promise<void> {
-  const value = isPublic ? 1 : 0;
-  await db.batch([
-    db.prepare("UPDATE articles SET is_public = ?, updated_at = ? WHERE id = ?").bind(value, now(), id),
-    db.prepare(`UPDATE day_settings SET is_public = ?
-      WHERE (year, day) = (SELECT calendar_year, calendar_day FROM articles WHERE id = ?)`).bind(value, id),
-  ]);
+export async function setArticleVisibility(db: D1Database, id: number, isPublic: boolean): Promise<boolean> {
+  const result = await db.prepare(`UPDATE articles SET is_public = ?1, updated_at = ?2
+    WHERE id = ?3 AND url IS NOT NULL AND (?1 = 0 OR calendar_year IS NOT NULL)`)
+    .bind(isPublic ? 1 : 0, now(), id).run();
+  return result.meta.changes > 0;
 }
 
 export async function deletePrivateDay(db: D1Database, year: number, day: number, articleId: number | null): Promise<boolean> {
-  const privateArticle = "SELECT id FROM articles WHERE calendar_year = ?1 AND calendar_day = ?2 AND id = ?3 AND is_public = 0";
-  const results = await db.batch([
-    db.prepare(`DELETE FROM day_settings WHERE year = ?1 AND day = ?2
-      AND ((?3 IS NULL AND NOT EXISTS (SELECT 1 FROM articles WHERE calendar_year = ?1 AND calendar_day = ?2))
-        OR EXISTS (${privateArticle}))`).bind(year, day, articleId),
-    db.prepare(`DELETE FROM article_metrics WHERE article_id IN (${privateArticle})`).bind(year, day, articleId),
-    db.prepare(`DELETE FROM articles WHERE id IN (${privateArticle})`).bind(year, day, articleId),
-  ]);
-  return results.some((result) => result.meta.changes > 0);
+  const result = await db.prepare(`DELETE FROM articles
+    WHERE calendar_year = ?1 AND calendar_day = ?2 AND is_public = 0
+      AND ((?3 IS NULL AND url IS NULL) OR (id = ?3 AND url IS NOT NULL))`).bind(year, day, articleId).run();
+  return result.meta.changes > 0;
 }
 
 export async function deleteArticle(db: D1Database, id: number): Promise<void> {
-  // article_metrics は ON DELETE CASCADE だが、D1 の外部キー設定に依存しないよう明示的に消す
   await db.batch([
     db.prepare("DELETE FROM article_metrics WHERE article_id = ?").bind(id),
-    db.prepare("DELETE FROM articles WHERE id = ?").bind(id),
+    db.prepare("DELETE FROM articles WHERE id = ? AND idea = '' AND draft_url = ''").bind(id),
+    db.prepare(`UPDATE articles SET url = NULL, metrics_url = NULL, canonical_url = NULL,
+      title = NULL, description = NULL, image_url = NULL, published_at = NULL, character_count = NULL,
+      metadata_fetched_at = NULL, metadata_error = NULL, metrics_attempted_at = NULL, metrics_error = NULL,
+      is_public = 0, updated_at = ? WHERE id = ?`).bind(now(), id),
   ]);
-}
-
-export async function deleteMetrics(db: D1Database, articleId: number): Promise<void> {
-  await db.prepare("DELETE FROM article_metrics WHERE article_id = ?").bind(articleId).run();
 }
 
 export async function countMetrics(db: D1Database, articleId: number): Promise<number> {
@@ -330,7 +351,8 @@ export async function recordMetric(
   const r = await db
     .prepare(
       `INSERT INTO article_metrics (article_id, metric_type, value, observed_at, collection_slot)
-       VALUES (?, ?, ?, ?, ?) ON CONFLICT(article_id, metric_type, collection_slot) DO NOTHING`,
+       SELECT id, ?2, ?3, ?4, ?5 FROM articles WHERE id = ?1 AND url IS NOT NULL
+       ON CONFLICT(article_id, metric_type, collection_slot) DO NOTHING`,
     )
     .bind(m.articleId, m.type, m.value, m.observedAt, m.slot)
     .run();
@@ -387,14 +409,14 @@ export async function listPublicArticlesOnSameDay(db: D1Database, year: number, 
 
 export async function publishedYears(db: D1Database, publicOnly = false): Promise<number[]> {
   const { results } = await db
-    .prepare(`SELECT DISTINCT calendar_year AS y FROM articles ${publicOnly ? "WHERE is_public = 1" : ""} ORDER BY y DESC`)
+    .prepare(`SELECT DISTINCT calendar_year AS y FROM articles WHERE calendar_year IS NOT NULL AND url IS NOT NULL ${publicOnly ? "AND is_public = 1" : ""} ORDER BY y DESC`)
     .all<{ y: number }>();
   return results.map((r) => r.y);
 }
 
 export async function listAllArticlesWithCount(db: D1Database, publicOnly = false): Promise<ArticleWithCount[]> {
   const { results } = await db
-    .prepare(`${WITH_COUNT} ${publicOnly ? "WHERE a.is_public = 1" : ""} ORDER BY a.calendar_year DESC, a.calendar_day`)
+    .prepare(`${WITH_COUNT} WHERE a.url IS NOT NULL AND a.calendar_year IS NOT NULL ${publicOnly ? "AND a.is_public = 1" : ""} ORDER BY a.calendar_year DESC, a.calendar_day`)
     .all<ArticleWithCount>();
   return results;
 }
@@ -410,8 +432,19 @@ export interface MetricRow {
 export async function listMetrics(db: D1Database, year?: number): Promise<MetricRow[]> {
   const sql = `SELECT m.article_id, m.metric_type, m.value, m.observed_at, m.collection_slot
     FROM article_metrics m JOIN articles a ON a.id = m.article_id
-    ${year ? "WHERE a.calendar_year = ?" : ""} ORDER BY m.article_id, m.observed_at, m.id`;
+    ${year ? "WHERE a.url IS NOT NULL AND a.calendar_year = ?" : ""} ORDER BY m.article_id, m.observed_at, m.id`;
   const stmt = db.prepare(sql);
   const { results } = await (year ? stmt.bind(year) : stmt).all<MetricRow>();
+  return results;
+}
+
+export type ExportArticle = Omit<ArticleWithCount, "calendar_year" | "calendar_day"> & {
+  calendar_year: number | null;
+  calendar_day: number | null;
+};
+
+export async function listExportArticles(db: D1Database): Promise<ExportArticle[]> {
+  const { results } = await db.prepare(`${WITH_COUNT} WHERE a.url IS NOT NULL
+    ORDER BY a.calendar_year DESC, a.calendar_day, a.id`).all<ExportArticle>();
   return results;
 }

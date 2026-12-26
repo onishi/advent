@@ -128,7 +128,7 @@ td.num .small{white-space:normal}
 .admin-day-table th,.admin-day-table td{padding:8px 10px}
 .admin-day-table th:nth-child(2){width:25%}
 .admin-day-table th:nth-child(3){width:42%}
-.admin-day-table .day-state,.day-action{white-space:nowrap}
+.admin-day-table .day-state,.day-action,.return-to-ideas{white-space:nowrap}
 .day-action,.day-move .btn{padding:3px 8px;font-size:13px}
 .day-actions,.day-move{display:flex;align-items:center;gap:4px}
 .day-actions{justify-content:flex-end}

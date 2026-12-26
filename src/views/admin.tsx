@@ -93,7 +93,7 @@ export function AdminYearPage(props: {
         <span class="shrink small">
           エクスポート: <a href={`/admin/export.csv?year=${props.year}`}>CSV</a> /{" "}
           <a href={`/admin/export.json?year=${props.year}`}>JSON</a> /{" "}
-          <a href="/admin/export.json">全年 JSON</a>
+          <a href="/admin/export.csv">全年 CSV</a> / <a href="/admin/export.json">全年 JSON</a>
         </span>
       </div>
 
@@ -130,7 +130,7 @@ export function AdminYearPage(props: {
               const deleteUrl = a?.is_public === 1
                 ? `/admin/articles/${a.id}#delete-article`
                 : a || settings?.idea || draftUrl ? `/admin/days/${year}/${d}/delete` : null;
-              const canMove = a?.is_public !== 1 && (draftUrl || settings?.idea);
+              const canMove = a?.is_public !== 1 && Boolean(settings);
               const canMoveUp = d > 1 && byDay.get(d - 1)?.is_public !== 1;
               const canMoveDown = d < 25 && byDay.get(d + 1)?.is_public !== 1;
               return (
@@ -175,13 +175,14 @@ export function AdminYearPage(props: {
                     <div class="day-actions">
                       {canMove && (canMoveUp || canMoveDown) && (
                         <form method="post" action={`/admin/days/${year}/${d}/move`} class="day-move">
-                          <button class="btn" name="direction" value="up" disabled={!canMoveUp} aria-label={`12月${d}日のネタと下書きを前の日へ`}>↑</button>
-                          <button class="btn" name="direction" value="down" disabled={!canMoveDown} aria-label={`12月${d}日のネタと下書きを次の日へ`}>↓</button>
+                          <button class="btn" name="direction" value="up" disabled={!canMoveUp} aria-label={`12月${d}日の項目を前の日へ`}>↑</button>
+                          <button class="btn" name="direction" value="down" disabled={!canMoveDown} aria-label={`12月${d}日の項目を次の日へ`}>↓</button>
                         </form>
                       )}
                       <a class="btn day-action" href={a ? `/admin/articles/${a.id}` : `/admin/days/${year}/${d}`}>
                         編集
                       </a>
+                      {canMove && <ReturnToIdeas year={year} day={d} compact />}
                       {deleteUrl && (
                         <a class="btn day-action" href={deleteUrl} aria-label={`12月${d}日の${a?.is_public === 1 ? "記事" : "登録内容"}を削除`}>
                           削除
@@ -203,17 +204,18 @@ export function AdminYearPage(props: {
 /** 日付を決めていないネタ。年をまたいで共通で、割り当てるとネタ帳から消える */
 function IdeaBook(props: { ideas: Idea[]; year: number; defaultDay: number; settingsByDay: Map<number, DaySettings> }) {
   const { year } = props;
-  const availableDays = DAYS.filter((day) => !props.settingsByDay.get(day)?.idea);
+  const availableDays = DAYS.filter((day) => !props.settingsByDay.has(day));
   return (
     <section class="panel mt-24" id="ideas" aria-labelledby="ideas-h">
       <h2 id="ideas-h" class="mt-0">ネタ帳</h2>
-      <p class="small muted">日付を決めていないネタ（年をまたいで共通）。ネタのない日に割り当てるとネタ帳から消えます。</p>
+      <p class="small muted">日付を決めていないネタ（年をまたいで共通）。空いている日に割り当てられます。</p>
       <form method="post" action="/admin/ideas" class="row">
         <input type="hidden" name="year" value={String(year)} />
         <label>
           <span class="sr">新しいネタ</span>
-          <input type="text" name="body" maxlength={2000} required placeholder="新しいネタ" />
+          <input type="text" name="body" maxlength={2000} placeholder="新しいネタ" />
         </label>
+        <label>下書きURL <input type="url" name="draft_url" /></label>
         <button class="btn shrink" type="submit">追加</button>
       </form>
       {props.ideas.length > 0 && availableDays.length === 0 && <p class="small muted">割り当てられる日がありません。</p>}
@@ -222,15 +224,18 @@ function IdeaBook(props: { ideas: Idea[]; year: number; defaultDay: number; sett
       ) : (
         <ul class="stack idea-list">
           {props.ideas.map((idea, index) => (
-            <li class="row items-center">
+            <li class="row items-center" id={`idea-${idea.id}`}>
               <form method="post" action={`/admin/ideas/${idea.id}/edit`} class="row items-center">
                 <input type="hidden" name="year" value={String(year)} />
                 <label>
                   <span class="sr">ネタの本文</span>
-                  <input type="text" name="body" value={idea.body} maxlength={2000} required />
+                  <input type="text" name="body" value={idea.body} maxlength={2000} />
                 </label>
+                <label>下書きURL <input type="url" name="draft_url" value={idea.draft_url} /></label>
                 <button class="btn shrink" type="submit">保存</button>
               </form>
+              {idea.draft_url && <a href={idea.draft_url} rel="noreferrer">下書き</a>}
+              {idea.url && <a href={idea.url} rel="noreferrer">記事</a>}
               {props.ideas.length > 1 && (
                 <form method="post" action={`/admin/ideas/${idea.id}/move`} class="row shrink">
                   <input type="hidden" name="year" value={String(year)} />
@@ -252,10 +257,14 @@ function IdeaBook(props: { ideas: Idea[]; year: number; defaultDay: number; sett
                 </label>
                 <button class="btn shrink" type="submit">割り当て</button>
               </form>}
-              <form method="post" action={`/admin/ideas/${idea.id}/delete`} class="shrink">
-                <input type="hidden" name="year" value={String(year)} />
-                <button class="btn shrink" type="submit">削除</button>
-              </form>
+              {idea.url ? (
+                <a class="btn shrink" href={`/admin/ideas/${idea.id}/delete?year=${year}`}>削除</a>
+              ) : (
+                <form method="post" action={`/admin/ideas/${idea.id}/delete`} class="shrink">
+                  <input type="hidden" name="year" value={String(year)} />
+                  <button class="btn shrink" type="submit">削除</button>
+                </form>
+              )}
             </li>
           ))}
         </ul>
@@ -295,6 +304,14 @@ function DayNavigation({ year, day }: { year: number; day: number }) {
       {day > 1 && <a href={`/admin/days/${year}/${day - 1}`}>← 前の日（12/{decemberDay(year, day - 1)}）</a>}
       {day < 25 && <a href={`/admin/days/${year}/${day + 1}`}>次の日（12/{decemberDay(year, day + 1)}） →</a>}
     </nav>
+  );
+}
+
+function ReturnToIdeas({ year, day, compact = false }: { year: number; day: number; compact?: boolean }) {
+  return (
+    <form method="post" action={`/admin/days/${year}/${day}/return`}>
+      <button class={compact ? "btn day-action" : "btn return-to-ideas"} type="submit">ネタに戻す</button>
+    </form>
   );
 }
 
@@ -338,6 +355,7 @@ export function AdminDayPage({ year, day, settings, flash }: {
       <h1 class="admin-heading">{year}年12月{decemberDay(year, day)}の記事</h1>
       <section class="panel">
         <DaySettingsForm year={year} day={day} settings={settings} />
+        {settings && <ReturnToIdeas year={year} day={day} />}
       </section>
     </>
   );
@@ -445,6 +463,7 @@ export function AdminEditPage(props: {
       <section class="panel" id="day-settings">
         <h2 class="mt-0">ネタ・下書き</h2>
         <DaySettingsForm year={a.calendar_year} day={a.calendar_day} settings={props.settings} articleId={a.id} />
+        {a.is_public === 0 && <ReturnToIdeas year={a.calendar_year} day={a.calendar_day} />}
       </section>
 
       <section class="panel">

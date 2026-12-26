@@ -1,4 +1,4 @@
-import type { ArticleWithCount, MetricRow } from "./db";
+import type { ArticleWithCount, ExportArticle, MetricRow } from "./db";
 import { displayTitle } from "./views/public";
 
 const CSV_COLUMNS = [
@@ -26,7 +26,7 @@ function csvCell(v: unknown): string {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-export function articlesToCsv(articles: ArticleWithCount[]): string {
+export function articlesToCsv(articles: ExportArticle[]): string {
   const rows = articles.map((a) =>
     [
       a.calendar_year,
@@ -51,7 +51,7 @@ export function articlesToCsv(articles: ArticleWithCount[]): string {
   return `﻿${[CSV_COLUMNS.join(","), ...rows].join("\r\n")}\r\n`;
 }
 
-export function exportJson(articles: ArticleWithCount[], metrics: MetricRow[], exportedAt: string) {
+export function exportJson(articles: ExportArticle[], metrics: MetricRow[], exportedAt: string) {
   const byArticle = new Map<number, MetricRow[]>();
   for (const m of metrics) {
     const list = byArticle.get(m.article_id) ?? [];
