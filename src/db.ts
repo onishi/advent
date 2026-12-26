@@ -12,17 +12,18 @@ export interface DaySettings {
   day: number;
   idea: string;
   draft_url: string;
+  preview_url: string;
   is_public: number;
 }
 
 export async function listDaySettings(db: D1Database, year: number): Promise<DaySettings[]> {
-  const { results } = await db.prepare("SELECT calendar_day AS day, idea, draft_url, is_public FROM articles WHERE calendar_year = ?")
+  const { results } = await db.prepare("SELECT calendar_day AS day, idea, draft_url, preview_url, is_public FROM articles WHERE calendar_year = ?")
     .bind(year).all<DaySettings>();
   return results;
 }
 
 export function getDaySettings(db: D1Database, year: number, day: number): Promise<DaySettings | null> {
-  return db.prepare("SELECT calendar_day AS day, idea, draft_url, is_public FROM articles WHERE calendar_year = ? AND calendar_day = ?")
+  return db.prepare("SELECT calendar_day AS day, idea, draft_url, preview_url, is_public FROM articles WHERE calendar_year = ? AND calendar_day = ?")
     .bind(year, day).first<DaySettings>();
 }
 
@@ -30,28 +31,28 @@ export async function saveDaySettings(
   db: D1Database, year: number, settings: Omit<DaySettings, "is_public">, url: string | null,
   articleId: number | null,
 ): Promise<number | null> {
-  const { day, idea, draft_url } = settings;
+  const { day, idea, draft_url, preview_url } = settings;
   if (articleId !== null) {
     const result = await db.prepare(
-      "UPDATE articles SET idea = ?, draft_url = ? WHERE calendar_year = ? AND calendar_day = ? AND id = ? AND url IS NOT NULL",
-    ).bind(idea, draft_url, year, day, articleId).run();
+      "UPDATE articles SET idea = ?, draft_url = ?, preview_url = ? WHERE calendar_year = ? AND calendar_day = ? AND id = ? AND url IS NOT NULL",
+    ).bind(idea, draft_url, preview_url, year, day, articleId).run();
     if (!result.meta.changes) throw new Error("Article changed");
     return null;
   }
-  if (!idea && !draft_url && !url) {
+  if (!idea && !draft_url && !preview_url && !url) {
     await db.prepare("DELETE FROM articles WHERE calendar_year = ? AND calendar_day = ? AND url IS NULL").bind(year, day).run();
     return null;
   }
   await ensureCalendar(db, year);
   const t = now();
   const item = await db.prepare(`INSERT INTO articles
-      (calendar_year, calendar_day, idea, draft_url, url, metrics_url, is_public, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
+      (calendar_year, calendar_day, idea, draft_url, preview_url, url, metrics_url, is_public, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
       ON CONFLICT(calendar_year, calendar_day) DO UPDATE SET
-        idea = excluded.idea, draft_url = excluded.draft_url, url = excluded.url,
+        idea = excluded.idea, draft_url = excluded.draft_url, preview_url = excluded.preview_url, url = excluded.url,
         metrics_url = excluded.metrics_url, updated_at = excluded.updated_at
       WHERE articles.url IS NULL RETURNING id`)
-    .bind(year, day, idea, draft_url, url, url, t, t).first<{ id: number }>();
+    .bind(year, day, idea, draft_url, preview_url, url, url, t, t).first<{ id: number }>();
   if (!item) throw new Error("Article changed");
   return url ? item.id : null;
 }
@@ -60,12 +61,13 @@ export interface Idea {
   id: number;
   body: string;
   draft_url: string;
+  preview_url: string;
   url: string | null;
   created_at: string;
 }
 
 const UNDATED = "calendar_year IS NULL";
-const IDEA_FIELDS = "id, idea AS body, draft_url, url, created_at";
+const IDEA_FIELDS = "id, idea AS body, draft_url, preview_url, url, created_at";
 const TOP_POSITION = "(SELECT COALESCE(MAX(position), 0) + 1 FROM articles WHERE calendar_year IS NULL)";
 
 export async function listIdeas(db: D1Database): Promise<Idea[]> {
@@ -77,16 +79,16 @@ export function getIdea(db: D1Database, id: number): Promise<Idea | null> {
   return db.prepare(`SELECT ${IDEA_FIELDS} FROM articles WHERE id = ? AND ${UNDATED}`).bind(id).first<Idea>();
 }
 
-export async function addIdea(db: D1Database, body: string, draftUrl: string): Promise<void> {
+export async function addIdea(db: D1Database, body: string, draftUrl: string, previewUrl: string): Promise<void> {
   const t = now();
-  await db.prepare(`INSERT INTO articles (idea, draft_url, created_at, updated_at, position, is_public)
-      VALUES (?, ?, ?, ?, ${TOP_POSITION}, 0)`).bind(body, draftUrl, t, t).run();
+  await db.prepare(`INSERT INTO articles (idea, draft_url, preview_url, created_at, updated_at, position, is_public)
+      VALUES (?, ?, ?, ?, ?, ${TOP_POSITION}, 0)`).bind(body, draftUrl, previewUrl, t, t).run();
 }
 
-export async function updateIdea(db: D1Database, id: number, body: string, draftUrl: string): Promise<boolean> {
-  const result = await db.prepare(`UPDATE articles SET idea = ?, draft_url = ?, updated_at = ?
-    WHERE id = ? AND ${UNDATED} AND (url IS NOT NULL OR ? <> '' OR ? <> '')`)
-    .bind(body, draftUrl, now(), id, body, draftUrl).run();
+export async function updateIdea(db: D1Database, id: number, body: string, draftUrl: string, previewUrl: string): Promise<boolean> {
+  const result = await db.prepare(`UPDATE articles SET idea = ?, draft_url = ?, preview_url = ?, updated_at = ?
+    WHERE id = ? AND ${UNDATED} AND (url IS NOT NULL OR ? <> '' OR ? <> '' OR ? <> '')`)
+    .bind(body, draftUrl, previewUrl, now(), id, body, draftUrl, previewUrl).run();
   return result.meta.changes > 0;
 }
 
@@ -317,7 +319,7 @@ export async function deletePrivateDay(db: D1Database, year: number, day: number
 export async function deleteArticle(db: D1Database, id: number): Promise<void> {
   await db.batch([
     db.prepare("DELETE FROM article_metrics WHERE article_id = ?").bind(id),
-    db.prepare("DELETE FROM articles WHERE id = ? AND idea = '' AND draft_url = ''").bind(id),
+    db.prepare("DELETE FROM articles WHERE id = ? AND idea = '' AND draft_url = '' AND preview_url = ''").bind(id),
     db.prepare(`UPDATE articles SET url = NULL, metrics_url = NULL, canonical_url = NULL,
       title = NULL, description = NULL, image_url = NULL, published_at = NULL, character_count = NULL,
       metadata_fetched_at = NULL, metadata_error = NULL, metrics_attempted_at = NULL, metrics_error = NULL,

@@ -172,30 +172,47 @@ describe("項目の日付", () => {
   it("下書きだけの項目を編集し、割り当て・移動・入れ替え・取り外ししても内容と履歴を保つ", async () => {
     mockFetch();
     const draft = "https://draft.example/first";
-    expect((await post("/admin/ideas", { draft_url: draft })).status).toBe(303);
+    const previewUrl = "https://draft.example/draft/preview";
+    expect((await post("/admin/ideas", { preview_url: "ftp://draft.example/preview" })).status).toBe(400);
+    expect((await post("/admin/ideas", { preview_url: previewUrl })).status).toBe(303);
     const item = (await E.DB.prepare("SELECT id FROM articles WHERE calendar_year IS NULL").first<{ id: number }>())!;
     const path = `/admin/ideas/${item.id}`;
+    expect((await post(`${path}/edit`, { preview_url: previewUrl })).status).toBe(303);
+    expect((await post(`${path}/edit`, { preview_url: "" })).status).toBe(400);
     const draftUrl = "https://draft.example/revised";
     const idea = "private-plan";
-    expect((await post(`${path}/edit`, { body: idea, draft_url: draftUrl })).status).toBe(303);
+    expect((await post(`${path}/edit`, { body: idea, draft_url: draftUrl, preview_url: previewUrl })).status).toBe(303);
     expect(await (await req("/admin?year=2026")).text()).toContain(`href="${draftUrl}"`);
     await post("/admin/days/2026/1", { draft_url: draft });
     expect((await post(`${path}/assign`, { year: "2026", day: "1" })).headers.get("location")).toContain("idea_unavailable");
     expect((await post(`${path}/assign`, { year: "2026", day: "2" })).headers.get("location")).toContain("idea_assigned");
+    const dayForm = await (await req("/admin/days/2026/2")).text();
+    expect(dayForm).toContain(`href="${draftUrl}"`);
+    expect(dayForm).toContain(`href="${previewUrl}"`);
     const url = "https://blog.example.com/movable";
-    expect((await post("/admin/days/2026/2", { idea, draft_url: draftUrl, url })).status).toBe(303);
+    expect((await post("/admin/days/2026/2", { idea, draft_url: draftUrl, preview_url: previewUrl, url })).status).toBe(303);
     const articlePath = `/admin/articles/${item.id}`;
+    const privateList = await (await req("/admin?year=2026")).text();
+    expect(privateList.split('id="ideas"')[0]).toContain(`href="${previewUrl}"`);
+    const editForm = await (await req(articlePath)).text();
+    expect(editForm).toContain(`href="${draftUrl}"`);
+    expect(editForm).toContain(`href="${previewUrl}"`);
+    expect((await post("/admin/days/2026/2", {
+      article_id: String(item.id), preview_url: previewUrl,
+    })).status).toBe(303);
+    expect(await getDaySettings(E.DB, 2026, 2)).toMatchObject({ draft_url: "", preview_url: previewUrl });
+    await post("/admin/days/2026/2", { article_id: String(item.id), idea, draft_url: draftUrl, preview_url: previewUrl });
     const history = await getMetricHistory(E.DB, item.id);
     expect(history.length).toBeGreaterThan(0);
     expect((await post(articlePath, { year: "2026", day: "1", url })).status).toBe(400);
     expect((await post(articlePath, { year: "2026", day: "4", url })).status).toBe(303);
     expect(await getDaySettings(E.DB, 2026, 2)).toBeNull();
-    expect(await getDaySettings(E.DB, 2026, 4)).toMatchObject({ idea, draft_url: draftUrl });
+    expect(await getDaySettings(E.DB, 2026, 4)).toMatchObject({ idea, draft_url: draftUrl, preview_url: previewUrl });
     const otherId = await insertArticle(E.DB, { year: 2026, day: 5, url: "https://blog.example.com/other" });
     expect((await post("/admin/days/2026/4/move", { direction: "down" })).headers.get("location")).toContain("plan_moved");
     expect((await getArticleByDay(E.DB, 2026, 4))?.id).toBe(otherId);
     expect((await getArticleByDay(E.DB, 2026, 5))?.id).toBe(item.id);
-    expect(await getDaySettings(E.DB, 2026, 5)).toMatchObject({ idea, draft_url: draftUrl });
+    expect(await getDaySettings(E.DB, 2026, 5)).toMatchObject({ idea, draft_url: draftUrl, preview_url: previewUrl });
 
     const returnPath = "/admin/days/2026/5/return";
     await post(`${articlePath}/visibility`, { visibility: "public" });
@@ -203,7 +220,12 @@ describe("項目の日付", () => {
     expect(await (await req("/admin?year=2026")).text()).not.toContain(returnPath);
     expect((await post(returnPath, {})).status).toBe(409);
     expect(await (await req("/2026")).text()).not.toContain(idea);
-    expect(await (await req("/2026/5")).text()).not.toContain(draftUrl);
+    for (const publicPath of ["/2026", "/2026?view=list", "/2026/5", "/archive", "/ranking",
+      "/admin/export.csv", "/admin/export.json", "/admin/markdown?year=2026"]) {
+      const html = await (await req(publicPath)).text();
+      expect(html).not.toContain(draftUrl);
+      expect(html).not.toContain(previewUrl);
+    }
     await post(`${articlePath}/visibility`, { visibility: "private" });
     expect((await post(returnPath, {}, "https://advent.example")).status).toBe(403);
     expect((await req(returnPath, {
@@ -232,9 +254,24 @@ describe("項目の日付", () => {
     expect((await post(`${path}/assign`, { year: "2027", day: "1" })).headers.get("location")).toContain("idea_unavailable");
     expect((await post(`${path}/assign`, { year: "2026", day: "6" })).headers.get("location")).toContain("idea_assigned");
     expect((await getArticleByDay(E.DB, 2026, 6))?.id).toBe(item.id);
-    expect(await getDaySettings(E.DB, 2026, 6)).toMatchObject({ idea, draft_url: draftUrl });
+    expect(await getDaySettings(E.DB, 2026, 6)).toMatchObject({ idea, draft_url: draftUrl, preview_url: previewUrl });
     expect(await getMetricHistory(E.DB, item.id)).toEqual(history);
   });
+});
+
+it("日付のプレビューだけを保存し、記事削除後も保持する", async () => {
+  const path = "/admin/days/2026/7";
+  const preview = "https://example.com/draft/plan";
+  expect((await post(path, { preview_url: "ftp://example.com/preview" })).status).toBe(400);
+  expect((await post(path, { preview_url: preview })).status).toBe(303);
+  expect((await post(path, { preview_url: preview })).status).toBe(303);
+  expect(await getDaySettings(E.DB, 2026, 7)).toMatchObject({ draft_url: "", preview_url: preview });
+  const id = await insertArticle(E.DB, { year: 2026, day: 7, url: "https://example.com/article" });
+  expect((await post(`/admin/articles/${id}/delete`, { confirm: "yes" })).status).toBe(303);
+  expect(await getDaySettings(E.DB, 2026, 7)).toMatchObject({ preview_url: preview });
+  expect(await (await req(`${path}/delete`)).text()).toContain(preview);
+  expect((await post(`${path}/delete`, { confirm: "yes", article_id: "" })).status).toBe(303);
+  expect(await getDaySettings(E.DB, 2026, 7)).toBeNull();
 });
 
 describe("記事の登録・編集・削除", () => {
@@ -310,7 +347,7 @@ describe("記事の登録・編集・削除", () => {
     expect(listing).toContain(`href="/admin/articles/${article!.id}">編集</a>`);
     expect(listing).not.toContain(url);
     expect(listing).not.toContain("最終成功");
-    expect(listing).not.toContain(`href="${settings.draft_url}"`);
+    expect(listing).toContain(`href="${settings.draft_url}"`);
     const edit = await (await req(`/admin/articles/${article!.id}`)).text();
     expect(edit).toContain('name="title"');
     expect(edit).toContain(`name="idea" maxlength="2000" value="${settings.idea}"`);
