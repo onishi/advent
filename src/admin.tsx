@@ -342,9 +342,39 @@ admin.post("/ideas/:id/assign", async (c) => {
   return c.redirect(`/admin/days/${year}/${day}?m=idea_assigned`, 303);
 });
 
+admin.get("/ideas/:id/delete", async (c) => {
+  const idea = await getIdea(c.env.DB, Number(c.req.param("id")));
+  if (!idea?.url) return c.notFound();
+  const year = Number(c.req.query("year"));
+  const back = `/admin${isValidYear(year) ? `?year=${year}` : ""}#idea-${idea.id}`;
+  return page(c, (
+    <section class="panel">
+      <h1>ネタ帳の項目を削除</h1>
+      {idea.body && <p class="wrap-anywhere">{idea.body}</p>}
+      {idea.draft_url && <p class="wrap-anywhere">{idea.draft_url}</p>}
+      <p class="wrap-anywhere">{idea.url}</p>
+      <form method="post" action={`/admin/ideas/${idea.id}/delete`} class="stack">
+        <input type="hidden" name="year" value={isValidYear(year) ? String(year) : ""} />
+        <label class="option-label">
+          <input type="checkbox" name="confirm" value="yes" required /> この項目の記事・反響履歴を含む登録内容を削除する
+        </label>
+        <div class="row justify-start">
+          <button class="btn danger" type="submit">削除</button>
+          <a href={back}>キャンセル</a>
+        </div>
+      </form>
+    </section>
+  ), "削除");
+});
+
 admin.post("/ideas/:id/delete", async (c) => {
   const body = await c.req.parseBody();
-  await deleteIdea(c.env.DB, Number(c.req.param("id")));
+  const id = Number(c.req.param("id"));
+  const confirmed = body.confirm === "yes";
+  const deleted = await deleteIdea(c.env.DB, id, confirmed);
+  if (!deleted && !confirmed && (await getIdea(c.env.DB, id))?.url) {
+    return c.text("削除するには確認チェックを入れてください。", 400);
+  }
   return c.redirect(ideasBack(body, "idea_deleted"), 303);
 });
 

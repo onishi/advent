@@ -140,6 +140,34 @@ describe("ネタ帳", () => {
   });
 });
 
+describe("記事のあるネタ帳項目の削除", () => {
+  it("確認画面を表示し、確認済みの POST のときだけ項目と反響履歴を削除する", async () => {
+    const url = "https://blog.example.com/returned";
+    const id = await insertArticle(E.DB, { year: 2026, day: 2, url });
+    await recordMetric(E.DB, {
+      articleId: id, type: "bookmark", value: 3, observedAt: "2026-12-02T00:00:00.000Z", slot: "initial",
+    });
+    await post("/admin/days/2026/2/return", {});
+    const path = `/admin/ideas/${id}/delete`;
+    expect(await (await req("/admin?year=2026")).text()).toContain(`href="${path}?year=2026"`);
+    const confirmation = await req(`${path}?year=2026`);
+    expect(confirmation.status).toBe(200);
+    const html = await confirmation.text();
+    expect(html).toContain(url);
+    expect(html).toContain('name="confirm" value="yes" required');
+    expect(html).toContain(`href="/admin?year=2026#idea-${id}"`);
+    expect((await post(path, { year: "2026" })).status).toBe(400);
+    expect((await post(path, { year: "2026", confirm: "no" })).status).toBe(400);
+    expect(await (await req("/admin?year=2026")).text()).toContain(url);
+    expect(await getMetricHistory(E.DB, id)).toHaveLength(1);
+
+    const deleted = await post(path, { year: "2026", confirm: "yes" });
+    expect(deleted.headers.get("location")).toBe("/admin?year=2026&m=idea_deleted#ideas");
+    expect(await (await req("/admin?year=2026")).text()).not.toContain(url);
+    expect(await getMetricHistory(E.DB, id)).toHaveLength(0);
+  });
+});
+
 describe("項目の日付", () => {
   it("下書きだけの項目を編集し、割り当て・移動・入れ替え・取り外ししても内容と履歴を保つ", async () => {
     mockFetch();

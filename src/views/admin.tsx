@@ -182,7 +182,7 @@ export function AdminYearPage(props: {
                       <a class="btn day-action" href={a ? `/admin/articles/${a.id}` : `/admin/days/${year}/${d}`}>
                         編集
                       </a>
-                      {canMove && <ReturnToIdeas year={year} day={d} />}
+                      {canMove && <ReturnToIdeas year={year} day={d} compact />}
                       {deleteUrl && (
                         <a class="btn day-action" href={deleteUrl} aria-label={`12月${d}日の${a?.is_public === 1 ? "記事" : "登録内容"}を削除`}>
                           削除
@@ -257,10 +257,14 @@ function IdeaBook(props: { ideas: Idea[]; year: number; defaultDay: number; sett
                 </label>
                 <button class="btn shrink" type="submit">割り当て</button>
               </form>}
-              <form method="post" action={`/admin/ideas/${idea.id}/delete`} class="shrink">
-                <input type="hidden" name="year" value={String(year)} />
-                <button class="btn shrink" type="submit">削除</button>
-              </form>
+              {idea.url ? (
+                <a class="btn shrink" href={`/admin/ideas/${idea.id}/delete?year=${year}`}>削除</a>
+              ) : (
+                <form method="post" action={`/admin/ideas/${idea.id}/delete`} class="shrink">
+                  <input type="hidden" name="year" value={String(year)} />
+                  <button class="btn shrink" type="submit">削除</button>
+                </form>
+              )}
             </li>
           ))}
         </ul>
@@ -303,10 +307,10 @@ function DayNavigation({ year, day }: { year: number; day: number }) {
   );
 }
 
-function ReturnToIdeas({ year, day }: { year: number; day: number }) {
+function ReturnToIdeas({ year, day, compact = false }: { year: number; day: number; compact?: boolean }) {
   return (
     <form method="post" action={`/admin/days/${year}/${day}/return`}>
-      <button class="btn" type="submit">ネタに戻す</button>
+      <button class={compact ? "btn day-action" : "btn return-to-ideas"} type="submit">ネタに戻す</button>
     </form>
   );
 }

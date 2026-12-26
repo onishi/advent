@@ -123,8 +123,10 @@ export async function swapDayPlans(db: D1Database, year: number, day: number, ot
   return results[1].meta.changes > 0;
 }
 
-export async function deleteIdea(db: D1Database, id: number): Promise<void> {
-  await db.prepare(`DELETE FROM articles WHERE id = ? AND ${UNDATED}`).bind(id).run();
+export async function deleteIdea(db: D1Database, id: number, confirmed: boolean): Promise<boolean> {
+  const result = await db.prepare(`DELETE FROM articles WHERE id = ? AND ${UNDATED} AND (url IS NULL OR ? = 1)`)
+    .bind(id, confirmed ? 1 : 0).run();
+  return result.meta.changes > 0;
 }
 
 export async function assignIdea(db: D1Database, id: number, year: number, day: number): Promise<boolean> {
