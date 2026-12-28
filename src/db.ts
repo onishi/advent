@@ -9,6 +9,8 @@ export interface Env {
 }
 
 export interface DaySettings {
+  id: number;
+  preview_character_count: number | null;
   day: number;
   idea: string;
   draft_url: string;
@@ -17,25 +19,27 @@ export interface DaySettings {
 }
 
 export async function listDaySettings(db: D1Database, year: number): Promise<DaySettings[]> {
-  const { results } = await db.prepare("SELECT calendar_day AS day, idea, draft_url, preview_url, is_public FROM articles WHERE calendar_year = ?")
+  const { results } = await db.prepare("SELECT id, calendar_day AS day, idea, draft_url, preview_url, preview_character_count, is_public FROM articles WHERE calendar_year = ?")
     .bind(year).all<DaySettings>();
   return results;
 }
 
 export function getDaySettings(db: D1Database, year: number, day: number): Promise<DaySettings | null> {
-  return db.prepare("SELECT calendar_day AS day, idea, draft_url, preview_url, is_public FROM articles WHERE calendar_year = ? AND calendar_day = ?")
+  return db.prepare("SELECT id, calendar_day AS day, idea, draft_url, preview_url, preview_character_count, is_public FROM articles WHERE calendar_year = ? AND calendar_day = ?")
     .bind(year, day).first<DaySettings>();
 }
 
 export async function saveDaySettings(
-  db: D1Database, year: number, settings: Omit<DaySettings, "is_public">, url: string | null,
+  db: D1Database, year: number, settings: Omit<DaySettings, "id" | "is_public" | "preview_character_count">, url: string | null,
   articleId: number | null,
 ): Promise<number | null> {
   const { day, idea, draft_url, preview_url } = settings;
   if (articleId !== null) {
     const result = await db.prepare(
-      "UPDATE articles SET idea = ?, draft_url = ?, preview_url = ? WHERE calendar_year = ? AND calendar_day = ? AND id = ? AND url IS NOT NULL",
-    ).bind(idea, draft_url, preview_url, year, day, articleId).run();
+      `UPDATE articles SET idea = ?, draft_url = ?,
+        preview_character_count = CASE WHEN preview_url = ? THEN preview_character_count END, preview_url = ?
+        WHERE calendar_year = ? AND calendar_day = ? AND id = ? AND url IS NOT NULL`,
+    ).bind(idea, draft_url, preview_url, preview_url, year, day, articleId).run();
     if (!result.meta.changes) throw new Error("Article changed");
     return null;
   }
@@ -49,7 +53,9 @@ export async function saveDaySettings(
       (calendar_year, calendar_day, idea, draft_url, preview_url, url, metrics_url, is_public, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
       ON CONFLICT(calendar_year, calendar_day) DO UPDATE SET
-        idea = excluded.idea, draft_url = excluded.draft_url, preview_url = excluded.preview_url, url = excluded.url,
+        idea = excluded.idea, draft_url = excluded.draft_url,
+        preview_character_count = CASE WHEN articles.preview_url = excluded.preview_url THEN articles.preview_character_count END,
+        preview_url = excluded.preview_url, url = excluded.url,
         metrics_url = excluded.metrics_url, updated_at = excluded.updated_at
       WHERE articles.url IS NULL RETURNING id`)
     .bind(year, day, idea, draft_url, preview_url, url, url, t, t).first<{ id: number }>();
@@ -58,6 +64,7 @@ export async function saveDaySettings(
 }
 
 export interface Idea {
+  preview_character_count: number | null;
   id: number;
   body: string;
   draft_url: string;
@@ -67,7 +74,7 @@ export interface Idea {
 }
 
 const UNDATED = "calendar_year IS NULL";
-const IDEA_FIELDS = "id, idea AS body, draft_url, preview_url, url, created_at";
+const IDEA_FIELDS = "id, idea AS body, draft_url, preview_url, preview_character_count, url, created_at";
 const TOP_POSITION = "(SELECT COALESCE(MAX(position), 0) + 1 FROM articles WHERE calendar_year IS NULL)";
 
 export async function listIdeas(db: D1Database): Promise<Idea[]> {
@@ -86,9 +93,21 @@ export async function addIdea(db: D1Database, body: string, draftUrl: string, pr
 }
 
 export async function updateIdea(db: D1Database, id: number, body: string, draftUrl: string, previewUrl: string): Promise<boolean> {
-  const result = await db.prepare(`UPDATE articles SET idea = ?, draft_url = ?, preview_url = ?, updated_at = ?
+  const result = await db.prepare(`UPDATE articles SET idea = ?, draft_url = ?,
+      preview_character_count = CASE WHEN preview_url = ? THEN preview_character_count END, preview_url = ?, updated_at = ?
     WHERE id = ? AND ${UNDATED} AND (url IS NOT NULL OR ? <> '' OR ? <> '' OR ? <> '')`)
-    .bind(body, draftUrl, previewUrl, now(), id, body, draftUrl, previewUrl).run();
+    .bind(body, draftUrl, previewUrl, previewUrl, now(), id, body, draftUrl, previewUrl).run();
+  return result.meta.changes > 0;
+}
+
+export function getPreviewTarget(db: D1Database, id: number) {
+  return db.prepare("SELECT preview_url, calendar_year, calendar_day FROM articles WHERE id = ? AND is_public = 0 AND preview_url <> ''")
+    .bind(id).first<{ preview_url: string; calendar_year: number | null; calendar_day: number | null }>();
+}
+
+export async function savePreviewCharacterCount(db: D1Database, id: number, url: string, count: number): Promise<boolean> {
+  const result = await db.prepare("UPDATE articles SET preview_character_count = ? WHERE id = ? AND is_public = 0 AND preview_url = ?")
+    .bind(count, id, url).run();
   return result.meta.changes > 0;
 }
 

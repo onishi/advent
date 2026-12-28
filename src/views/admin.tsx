@@ -128,6 +128,7 @@ export function AdminYearPage(props: {
               const a = byDay.get(d);
               const articleTitle = a?.title?.trim() || "タイトル未取得";
               const settings = settingsByDay.get(d);
+              const editUrl = a ? `/admin/articles/${a.id}` : `/admin/days/${year}/${d}`;
               const deleteUrl = a?.is_public === 1
                 ? `/admin/articles/${a.id}#delete-article`
                 : settings ? `/admin/days/${year}/${d}/delete` : null;
@@ -137,7 +138,7 @@ export function AdminYearPage(props: {
               return (
                 <tr id={`admin-day-${d}`}>
                   <td>
-                    <b class="day-state">{decemberDay(year, d)}</b>
+                    <a class="day-state" href={editUrl}><b>{decemberDay(year, d)}</b></a>
                   </td>
                   <td class="wrap-anywhere">{settings?.idea || "—"}</td>
                   {a ? (
@@ -156,7 +157,10 @@ export function AdminYearPage(props: {
                         <MetricsStatus a={a} compact />
                       </td>
                       <td class="num">{a.star_count ?? "未取得"}</td>
-                      <td class="num">{a.character_count === null ? "未取得" : a.character_count.toLocaleString("ja-JP")}</td>
+                      <td class="num">
+                        {a.character_count === null ? (a.is_public === 0 && settings?.preview_url ? null : "未取得") : a.character_count.toLocaleString("ja-JP")}
+                        {a.is_public === 0 && <PreviewCount item={settings} year={year} />}
+                      </td>
                     </>
                   ) : (
                     <>
@@ -168,7 +172,7 @@ export function AdminYearPage(props: {
                       <td class="day-state muted">{settings?.is_public === 0 ? "非公開" : "—"}</td>
                       <td />
                       <td />
-                      <td />
+                      <td class="num"><PreviewCount item={settings} year={year} /></td>
                     </>
                   )}
                   <td>
@@ -180,7 +184,7 @@ export function AdminYearPage(props: {
                         </form>
                       )}
                       {canMove && <ReturnToIdeas year={year} day={d} compact />}
-                      <a class="btn day-action" href={a ? `/admin/articles/${a.id}` : `/admin/days/${year}/${d}`}>
+                      <a class="btn day-action" href={editUrl}>
                         編集
                       </a>
                       {deleteUrl && (
@@ -227,6 +231,7 @@ function IdeaBook(props: { ideas: Idea[]; year: number; defaultDay: number; sett
               <tr>
                 <th scope="col">ネタ</th>
                 <th scope="col">記事</th>
+                <th scope="col" class="num">文字数</th>
                 <th scope="col">操作</th>
               </tr>
             </thead>
@@ -239,6 +244,7 @@ function IdeaBook(props: { ideas: Idea[]; year: number; defaultDay: number; sett
                     <DraftLinks item={idea} />
                     {!idea.url && !idea.draft_url && !idea.preview_url && <span class="muted">未登録</span>}
                   </td>
+                  <td class="num"><PreviewCount item={idea} year={year} /></td>
                   <td>
                     <div class="day-actions">
                       {props.ideas.length > 1 && (
@@ -371,6 +377,23 @@ function DraftLinks({ item }: { item?: DraftUrls | null }) {
       {item.draft_url && <a href={item.draft_url} rel="noreferrer">下書き</a>}
       {item.preview_url && <a href={item.preview_url} rel="noreferrer">プレビュー</a>}
     </div>
+  );
+}
+
+function PreviewCount({ item, year }: {
+  item?: Pick<Idea, "id" | "preview_url" | "preview_character_count"> | null;
+  year: number;
+}) {
+  if (!item?.preview_url) return null;
+  const count = item.preview_character_count;
+  return (
+    <form method="post" action={`/admin/items/${item.id}/preview-count`}>
+      <input type="hidden" name="year" value={String(year)} />
+      {count !== null && <div class="small muted">仮 {count.toLocaleString("ja-JP")}字</div>}
+      <button class="btn day-action" type="submit" aria-label="プレビューから文字数を取得">
+        {count === null ? "仮文字数を取得" : "再取得"}
+      </button>
+    </form>
   );
 }
 

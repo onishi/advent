@@ -172,6 +172,28 @@ describe("記事のあるネタ帳項目の削除", () => {
 });
 
 describe("項目の日付", () => {
+  it("プレビューの仮文字数は割り当て後も表示し、URL の変更で消す", async () => {
+    mockFetch();
+    const preview = "https://blog.example.com/draft/preview";
+    await post("/admin/ideas", { body: "仮文字数のネタ", preview_url: preview, year: "2026" });
+    const id = (await E.DB.prepare("SELECT id FROM articles WHERE calendar_year IS NULL").first<number>("id"))!;
+    const countPath = `/admin/items/${id}/preview-count`;
+    const adminPage = async () => (await req("/admin?year=2026")).text();
+    expect(await adminPage()).toContain(countPath);
+    expect((await post(countPath, { year: "2026" })).headers.get("location"))
+      .toBe(`/admin?year=2026&m=preview_count#idea-${id}`);
+    expect(await adminPage()).toContain("仮 5字");
+
+    await post(`/admin/ideas/${id}/assign`, { year: "2026", day: "2" });
+    expect(await getDaySettings(E.DB, 2026, 2)).toMatchObject({ preview_character_count: 5 });
+    expect(await adminPage()).toContain("仮 5字");
+    await post("/admin/days/2026/2", { idea: "更新", preview_url: "https://draft.example/missing" });
+    expect(await getDaySettings(E.DB, 2026, 2)).toMatchObject({ preview_character_count: null });
+    expect((await post(countPath, { year: "2026" })).headers.get("location"))
+      .toBe("/admin?year=2026&m=preview_count_failed#admin-day-2");
+    expect(await adminPage()).not.toContain("仮 5字");
+  });
+
   it("下書きだけの項目を編集し、割り当て・移動・入れ替え・取り外ししても内容と履歴を保つ", async () => {
     mockFetch();
     const draft = "https://draft.example/first";

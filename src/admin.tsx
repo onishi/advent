@@ -23,6 +23,8 @@ import {
   assignIdea,
   deleteIdea,
   getIdea,
+  getPreviewTarget,
+  savePreviewCharacterCount,
   listIdeas,
   moveIdea,
   returnToIdeas,
@@ -80,6 +82,8 @@ const FLASH: Record<string, Flash> = {
   deleted: { kind: "info", message: "削除しました。" },
   metrics: { kind: "info", message: "ブックマーク数を取得しました。" },
   metrics_failed: { kind: "error", message: "ブックマーク数の取得に失敗しました。既存の値は維持しています。" },
+  preview_count: { kind: "info", message: "プレビューの文字数を取得しました。" },
+  preview_count_failed: { kind: "error", message: "プレビューの文字数を取得できませんでした。" },
   metadata: { kind: "info", message: "メタデータを再取得しました。" },
   metadata_failed: { kind: "error", message: "メタデータの取得に失敗しました。" },
   exists: { kind: "error", message: "その日付には既に記事が登録されています。上書きせず、既存記事の編集画面を開きました。" },
@@ -240,6 +244,29 @@ function ideasBack(body: Record<string, unknown>, m: string): string {
   const year = Number(body.year);
   return `/admin?${isValidYear(year) ? `year=${year}&` : ""}m=${m}#ideas`;
 }
+
+admin.post("/items/:id/preview-count", async (c) => {
+  const id = Number(c.req.param("id"));
+  const item = await getPreviewTarget(c.env.DB, id);
+  if (!item) return c.notFound();
+  const body = await c.req.parseBody();
+
+  let count: number | null = null;
+  try {
+    const metadata = await fetchMetadata(item.preview_url, {
+      allowedHosts: parseHostList(c.env.METADATA_ALLOWED_HOSTS), timeoutMs: 5000,
+    });
+    count = metadata.characterCount;
+  } catch {
+    // プレビュー URL には非公開のトークンが含まれることがあるためログに出さない。
+  }
+
+  const saved = count !== null && await savePreviewCharacterCount(c.env.DB, id, item.preview_url, count);
+  const message = saved ? "preview_count" : "preview_count_failed";
+  const year = item.calendar_year ?? Number(body.year);
+  const anchor = item.calendar_day === null ? `idea-${id}` : `admin-day-${item.calendar_day}`;
+  return c.redirect(`/admin?${isValidYear(year) ? `year=${year}&` : ""}m=${message}#${anchor}`, 303);
+});
 
 admin.post("/ideas", async (c) => {
   const body = await c.req.parseBody();
