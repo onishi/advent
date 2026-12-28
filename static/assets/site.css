@@ -101,7 +101,6 @@ h2{font-size:20px;margin:40px 0 12px}
 .article-hero h1{font-size:clamp(20px,5vw,28px);line-height:1.4;margin:4px 0 8px}
 .btn{display:inline-block;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--text);font:inherit;font-size:14px;cursor:pointer;text-decoration:none}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
-.idea-list .btn:disabled{opacity:.45;cursor:default}
 .btn.danger{border-color:#b91c1c;color:#b91c1c}
 .kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;font-size:14px;margin:16px 0}
 .kv dt{color:var(--muted)}
@@ -161,19 +160,13 @@ input[type=text],input[type=url],input[type=number],select,textarea{font:inherit
 .idea-fields{display:grid;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr)) 4rem;align-items:stretch;gap:8px}
 .idea-fields label{min-width:0}
 .idea-fields input::placeholder{color:var(--muted);opacity:1}
-.idea-add{padding-bottom:16px;border-bottom:1px solid var(--line)}
-.idea-list{list-style:none;padding:0;margin:0}
-.idea-list > li{padding:12px 0}
-.idea-list > li + li{border-top:1px solid var(--line)}
-.idea-list > li:last-child{padding-bottom:0}
-.idea-actions,.idea-links,.idea-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
-.idea-actions{margin-top:8px;font-size:13px}
-.idea-actions > .idea-controls{margin-left:auto;justify-content:flex-end}
-.idea-controls .btn,.idea-controls select{padding:4px 8px;font-size:13px;white-space:nowrap}
+.idea-add{margin-bottom:12px}
+.admin-idea-table th:nth-child(2){width:30%}
+.admin-idea-table th:nth-child(3){width:1%}
+.admin-idea-table select{padding:3px 8px;font-size:13px}
 @media (max-width:600px){
   .idea-fields{grid-template-columns:repeat(2,minmax(0,1fr)) 4rem}
   .idea-fields > label:first-of-type{grid-column:1 / -1}
-  .idea-actions > .idea-controls{margin-left:0;justify-content:flex-start}
 }
 @media (max-width:380px){
   .idea-fields{grid-template-columns:minmax(0,1fr) 4rem}

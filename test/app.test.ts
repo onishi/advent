@@ -106,6 +106,9 @@ describe("ネタ帳", () => {
     const [a, b] = await ideaIds();
     expect(a.body).toBe("ネタA 続き");
     expect(await (await req("/admin?year=2026")).text()).toContain("ネタB");
+    const editPage = await req(`/admin/ideas/${b.id}/edit?year=2026`);
+    expect(editPage.status).toBe(200);
+    expect(await editPage.text()).toContain('value="ネタB"');
     expect((await post(`/admin/ideas/${b.id}/edit`, { year: "2026", body: "ネタB 改訂" })).status).toBe(303);
     b.body = "ネタB 改訂";
     expect((await post(`/admin/ideas/${a.id}/move`, { year: "2026", direction: "up" })).status).toBe(303);

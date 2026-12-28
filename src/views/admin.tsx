@@ -219,61 +219,86 @@ function IdeaBook(props: { ideas: Idea[]; year: number; defaultDay: number; sett
       {props.ideas.length === 0 ? (
         <p class="small muted">ネタはまだありません。</p>
       ) : (
-        <ul class="idea-list">
-          {props.ideas.map((idea, index) => (
-            <li id={`idea-${idea.id}`}>
-              <form method="post" action={`/admin/ideas/${idea.id}/edit`} class="idea-fields">
-                <input type="hidden" name="year" value={String(year)} />
-                <label>
-                  <span class="sr">ネタの本文</span>
-                  <input type="text" name="body" value={idea.body} maxlength={2000} />
-                </label>
-                <DraftInputs item={idea} compact />
-                <button class="btn" type="submit">保存</button>
-              </form>
-              <div class="idea-actions">
-                {(idea.draft_url || idea.preview_url || idea.url) && (
-                  <div class="idea-links">
-                    <DraftLinks item={idea} />
+        <div class="table-scroll mt-12">
+          <table class="admin-day-table admin-idea-table">
+            <thead>
+              <tr>
+                <th scope="col">ネタ</th>
+                <th scope="col">記事</th>
+                <th scope="col">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {props.ideas.map((idea, index) => (
+                <tr id={`idea-${idea.id}`}>
+                  <td class="wrap-anywhere">{idea.body || "—"}</td>
+                  <td>
                     {idea.url && <a href={idea.url} rel="noreferrer">記事</a>}
-                  </div>
-                )}
-                <div class="idea-controls">
-                  {props.ideas.length > 1 && (
-                    <form method="post" action={`/admin/ideas/${idea.id}/move`} class="idea-controls">
-                      <input type="hidden" name="year" value={String(year)} />
-                      <button class="btn" name="direction" value="up" disabled={index === 0}>上へ</button>
-                      <button class="btn" name="direction" value="down" disabled={index === props.ideas.length - 1}>下へ</button>
-                    </form>
-                  )}
-                  {availableDays.length > 0 && <form method="post" action={`/admin/ideas/${idea.id}/assign`} class="idea-controls">
-                    <input type="hidden" name="year" value={String(year)} />
-                    <label>
-                      <span class="sr">割り当てる日付</span>
-                      <select name="day">
-                        {availableDays.map((day) => (
-                          <option value={String(day)} selected={day === props.defaultDay}>
-                            {year}/12/{decemberDay(year, day)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <button class="btn" type="submit">割り当て</button>
-                  </form>}
-                  {idea.url ? (
-                    <a class="btn" href={`/admin/ideas/${idea.id}/delete?year=${year}`}>削除</a>
-                  ) : (
-                    <form method="post" action={`/admin/ideas/${idea.id}/delete`}>
-                      <input type="hidden" name="year" value={String(year)} />
-                      <button class="btn" type="submit">削除</button>
-                    </form>
-                  )}
-                </div>
-              </div>
-            </li>
-          ))}
-        </ul>
+                    <DraftLinks item={idea} />
+                    {!idea.url && !idea.draft_url && !idea.preview_url && <span class="muted">未登録</span>}
+                  </td>
+                  <td>
+                    <div class="day-actions">
+                      {props.ideas.length > 1 && (
+                        <form method="post" action={`/admin/ideas/${idea.id}/move`} class="day-move">
+                          <input type="hidden" name="year" value={String(year)} />
+                          <button class="btn" name="direction" value="up" disabled={index === 0} aria-label="上へ移動">↑</button>
+                          <button class="btn" name="direction" value="down" disabled={index === props.ideas.length - 1} aria-label="下へ移動">↓</button>
+                        </form>
+                      )}
+                      <a class="btn day-action" href={`/admin/ideas/${idea.id}/edit?year=${year}`}>編集</a>
+                      {availableDays.length > 0 && <form method="post" action={`/admin/ideas/${idea.id}/assign`} class="day-move">
+                        <input type="hidden" name="year" value={String(year)} />
+                        <label>
+                          <span class="sr">割り当てる日付</span>
+                          <select name="day">
+                            {availableDays.map((day) => (
+                              <option value={String(day)} selected={day === props.defaultDay}>
+                                {year}/12/{decemberDay(year, day)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <button class="btn day-action" type="submit">割り当て</button>
+                      </form>}
+                      {idea.url ? (
+                        <a class="btn day-action" href={`/admin/ideas/${idea.id}/delete?year=${year}`}>削除</a>
+                      ) : (
+                        <form method="post" action={`/admin/ideas/${idea.id}/delete`}>
+                          <input type="hidden" name="year" value={String(year)} />
+                          <button class="btn day-action" type="submit">削除</button>
+                        </form>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
+    </section>
+  );
+}
+
+export function AdminIdeaEditPage({ idea, year }: { idea: Idea; year: number | null }) {
+  const back = `/admin${year === null ? "" : `?year=${year}`}#idea-${idea.id}`;
+  return (
+    <section class="panel">
+      <h1 class="admin-heading">ネタを編集</h1>
+      <form method="post" action={`/admin/ideas/${idea.id}/edit`} class="stack">
+        <input type="hidden" name="year" value={year === null ? "" : String(year)} />
+        <label>
+          ネタ
+          <input type="text" name="body" maxlength={2000} value={idea.body} />
+        </label>
+        <DraftInputs item={idea} />
+        <DraftLinks item={idea} />
+        <div class="row justify-start">
+          <button class="btn primary shrink" type="submit">保存</button>
+          <a class="shrink" href={back}>キャンセル</a>
+        </div>
+      </form>
     </section>
   );
 }

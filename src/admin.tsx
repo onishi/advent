@@ -44,6 +44,7 @@ import {
   AdminBulkPage,
   AdminDayPage,
   AdminEditPage,
+  AdminIdeaEditPage,
   AdminMarkdownPage,
   AdminYearPage,
   valuesFromArticle,
@@ -250,6 +251,13 @@ admin.post("/ideas", async (c) => {
   if (!text && !draft && !preview) return c.text("ネタ、下書きURL、プレビューURLのいずれかを入力してください", 400);
   await addIdea(c.env.DB, text, draft, preview);
   return c.redirect(ideasBack(body, "idea_added"), 303);
+});
+
+admin.get("/ideas/:id/edit", async (c) => {
+  const idea = await getIdea(c.env.DB, Number(c.req.param("id")));
+  if (!idea) return c.notFound();
+  const year = Number(c.req.query("year"));
+  return page(c, <AdminIdeaEditPage idea={idea} year={isValidYear(year) ? year : null} />, "ネタを編集");
 });
 
 admin.post("/ideas/:id/edit", async (c) => {
