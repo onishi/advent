@@ -167,7 +167,8 @@ input[type=text],input[type=url],input[type=number],select,textarea{font:inherit
 .admin-idea-table th:nth-child(3),.admin-idea-table th:nth-child(4){width:1%}
 .admin-idea-table select{padding:3px 8px;font-size:13px}
 .preview-count{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-.preview-count .btn{padding:1px 5px;font-size:11px}
+.preview-count .btn{display:inline-grid;place-items:center;padding:2px 4px}
+.preview-refresh-icon{font:16px/1 "Material Symbols Outlined";font-feature-settings:"liga";width:1em;overflow:hidden}
 @media (max-width:600px){
   .idea-fields{grid-template-columns:repeat(2,minmax(0,1fr)) 4rem}
   .idea-fields > label:first-of-type{grid-column:1 / -1}

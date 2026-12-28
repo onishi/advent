@@ -182,16 +182,16 @@ describe("項目の日付", () => {
     expect(await adminPage()).toContain(countPath);
     expect((await post(countPath, { year: "2026" })).headers.get("location"))
       .toBe(`/admin?year=2026&m=preview_count#idea-${id}`);
-    expect(await adminPage()).toContain("仮 5字");
+    expect(await adminPage()).toContain('title="プレビューの文字数">5</span>');
 
     await post(`/admin/ideas/${id}/assign`, { year: "2026", day: "2" });
     expect(await getDaySettings(E.DB, 2026, 2)).toMatchObject({ preview_character_count: 5 });
-    expect(await adminPage()).toContain("仮 5字");
+    expect(await adminPage()).toContain('title="プレビューの文字数">5</span>');
     await post("/admin/days/2026/2", { idea: "更新", preview_url: "https://draft.example/missing" });
     expect(await getDaySettings(E.DB, 2026, 2)).toMatchObject({ preview_character_count: null });
     expect((await post(countPath, { year: "2026" })).headers.get("location"))
       .toBe("/admin?year=2026&m=preview_count_failed#admin-day-2");
-    expect(await adminPage()).not.toContain("仮 5字");
+    expect(await adminPage()).not.toContain('title="プレビューの文字数">5</span>');
   });
 
   it("下書きだけの項目を編集し、割り当て・移動・入れ替え・取り外ししても内容と履歴を保つ", async () => {

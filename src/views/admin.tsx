@@ -56,6 +56,7 @@ export function AdminYearPage(props: {
   return (
     <>
       <FlashBox flash={props.flash} />
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&icon_names=refresh&display=block" />
       <script type="module" src="/assets/admin-move.js"></script>
       <div id="move-status" class="sr" role="status"></div>
       <div class="row items-center mb-12">
@@ -389,10 +390,12 @@ function PreviewCount({ item, year }: {
   return (
     <form method="post" action={`/admin/items/${item.id}/preview-count`} class={count === null ? undefined : "preview-count"}>
       <input type="hidden" name="year" value={String(year)} />
-      {count !== null && <span class="small muted">仮 {count.toLocaleString("ja-JP")}字</span>}
-      <button class="btn day-action" type="submit" aria-label="プレビューから文字数を取得">
-        {count === null ? "仮文字数を取得" : "再取得"}
+      <button class="btn day-action" type="submit"
+        title={count === null ? undefined : "プレビューの文字数を再取得"}
+        aria-label={count === null ? "プレビューから文字数を取得" : "プレビューの文字数を再取得"}>
+        {count === null ? "仮文字数を取得" : <span class="preview-refresh-icon" aria-hidden="true">refresh</span>}
       </button>
+      {count !== null && <span class="small muted" title="プレビューの文字数">{count.toLocaleString("ja-JP")}</span>}
     </form>
   );
 }
