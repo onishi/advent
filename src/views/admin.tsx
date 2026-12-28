@@ -207,62 +207,70 @@ function IdeaBook(props: { ideas: Idea[]; year: number; defaultDay: number; sett
     <section class="panel mt-24" id="ideas" aria-labelledby="ideas-h">
       <h2 id="ideas-h" class="mt-0">ネタ帳</h2>
       <p class="small muted">日付を決めていないネタ（年をまたいで共通）。空いている日に割り当てられます。</p>
-      <form method="post" action="/admin/ideas" class="row">
+      <form method="post" action="/admin/ideas" class="idea-fields idea-add">
         <input type="hidden" name="year" value={String(year)} />
         <label>
           <span class="sr">新しいネタ</span>
           <input type="text" name="body" maxlength={2000} placeholder="新しいネタ" />
         </label>
-        <DraftInputs />
-        <button class="btn shrink" type="submit">追加</button>
+        <DraftInputs compact />
+        <button class="btn primary" type="submit">追加</button>
       </form>
       {props.ideas.length > 0 && availableDays.length === 0 && <p class="small muted">割り当てられる日がありません。</p>}
       {props.ideas.length === 0 ? (
         <p class="small muted">ネタはまだありません。</p>
       ) : (
-        <ul class="stack idea-list">
+        <ul class="idea-list">
           {props.ideas.map((idea, index) => (
-            <li class="row items-center" id={`idea-${idea.id}`}>
-              <form method="post" action={`/admin/ideas/${idea.id}/edit`} class="row items-center">
+            <li id={`idea-${idea.id}`}>
+              <form method="post" action={`/admin/ideas/${idea.id}/edit`} class="idea-fields">
                 <input type="hidden" name="year" value={String(year)} />
                 <label>
                   <span class="sr">ネタの本文</span>
                   <input type="text" name="body" value={idea.body} maxlength={2000} />
                 </label>
-                <DraftInputs item={idea} />
-                <button class="btn shrink" type="submit">保存</button>
+                <DraftInputs item={idea} compact />
+                <button class="btn" type="submit">保存</button>
               </form>
-              <DraftLinks item={idea} />
-              {idea.url && <a href={idea.url} rel="noreferrer">記事</a>}
-              {props.ideas.length > 1 && (
-                <form method="post" action={`/admin/ideas/${idea.id}/move`} class="row shrink">
-                  <input type="hidden" name="year" value={String(year)} />
-                  <button class="btn shrink" name="direction" value="up" disabled={index === 0}>上へ</button>
-                  <button class="btn shrink" name="direction" value="down" disabled={index === props.ideas.length - 1}>下へ</button>
-                </form>
-              )}
-              {availableDays.length > 0 && <form method="post" action={`/admin/ideas/${idea.id}/assign`} class="row shrink">
-                <input type="hidden" name="year" value={String(year)} />
-                <label class="shrink">
-                  <span class="sr">割り当てる日付</span>
-                  <select name="day">
-                    {availableDays.map((day) => (
-                      <option value={String(day)} selected={day === props.defaultDay}>
-                        {year}/12/{decemberDay(year, day)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button class="btn shrink" type="submit">割り当て</button>
-              </form>}
-              {idea.url ? (
-                <a class="btn shrink" href={`/admin/ideas/${idea.id}/delete?year=${year}`}>削除</a>
-              ) : (
-                <form method="post" action={`/admin/ideas/${idea.id}/delete`} class="shrink">
-                  <input type="hidden" name="year" value={String(year)} />
-                  <button class="btn shrink" type="submit">削除</button>
-                </form>
-              )}
+              <div class="idea-actions">
+                {(idea.draft_url || idea.preview_url || idea.url) && (
+                  <div class="idea-links">
+                    <DraftLinks item={idea} />
+                    {idea.url && <a href={idea.url} rel="noreferrer">記事</a>}
+                  </div>
+                )}
+                <div class="idea-controls">
+                  {props.ideas.length > 1 && (
+                    <form method="post" action={`/admin/ideas/${idea.id}/move`} class="idea-controls">
+                      <input type="hidden" name="year" value={String(year)} />
+                      <button class="btn" name="direction" value="up" disabled={index === 0}>上へ</button>
+                      <button class="btn" name="direction" value="down" disabled={index === props.ideas.length - 1}>下へ</button>
+                    </form>
+                  )}
+                  {availableDays.length > 0 && <form method="post" action={`/admin/ideas/${idea.id}/assign`} class="idea-controls">
+                    <input type="hidden" name="year" value={String(year)} />
+                    <label>
+                      <span class="sr">割り当てる日付</span>
+                      <select name="day">
+                        {availableDays.map((day) => (
+                          <option value={String(day)} selected={day === props.defaultDay}>
+                            {year}/12/{decemberDay(year, day)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button class="btn" type="submit">割り当て</button>
+                  </form>}
+                  {idea.url ? (
+                    <a class="btn" href={`/admin/ideas/${idea.id}/delete?year=${year}`}>削除</a>
+                  ) : (
+                    <form method="post" action={`/admin/ideas/${idea.id}/delete`}>
+                      <input type="hidden" name="year" value={String(year)} />
+                      <button class="btn" type="submit">削除</button>
+                    </form>
+                  )}
+                </div>
+              </div>
             </li>
           ))}
         </ul>
@@ -315,11 +323,17 @@ function ReturnToIdeas({ year, day, compact = false }: { year: number; day: numb
 
 type DraftUrls = Pick<DaySettings, "draft_url" | "preview_url">;
 
-function DraftInputs({ item }: { item?: DraftUrls | null }) {
+function DraftInputs({ item, compact = false }: { item?: DraftUrls | null; compact?: boolean }) {
   return (
     <>
-      <label>下書きURL <input type="url" name="draft_url" value={item?.draft_url ?? ""} /></label>
-      <label>プレビューURL <input type="url" name="preview_url" value={item?.preview_url ?? ""} /></label>
+      <label>
+        <span class={compact ? "sr" : undefined}>下書きURL</span>
+        <input type="url" name="draft_url" value={item?.draft_url ?? ""} placeholder={compact ? "下書きURL" : undefined} />
+      </label>
+      <label>
+        <span class={compact ? "sr" : undefined}>プレビューURL</span>
+        <input type="url" name="preview_url" value={item?.preview_url ?? ""} placeholder={compact ? "プレビューURL" : undefined} />
+      </label>
     </>
   );
 }
