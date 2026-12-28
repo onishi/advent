@@ -206,7 +206,6 @@ function IdeaBook(props: { ideas: Idea[]; year: number; defaultDay: number; sett
   return (
     <section class="panel mt-24" id="ideas" aria-labelledby="ideas-h">
       <h2 id="ideas-h" class="mt-0">ネタ帳</h2>
-      <p class="small muted">日付を決めていないネタ（年をまたいで共通）。空いている日に割り当てられます。</p>
       <form method="post" action="/admin/ideas" class="idea-fields idea-add">
         <input type="hidden" name="year" value={String(year)} />
         <label>
