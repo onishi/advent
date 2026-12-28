@@ -131,6 +131,8 @@ td.num .small{white-space:normal}
 .day-action,.day-move .btn{padding:3px 8px;font-size:13px}
 .day-actions,.day-move{display:flex;align-items:center;gap:4px}
 .day-actions{justify-content:flex-end}
+.no-day-delete::after{content:"";width:calc(2em + 18px);font-size:13px;flex:none}
+.day-move[aria-busy=true]{opacity:.55;cursor:wait}
 .draft-links{display:flex;flex-wrap:wrap;gap:4px 8px}
 .draft-links a{white-space:nowrap}
 .day-move .btn:disabled{opacity:.45;cursor:default}

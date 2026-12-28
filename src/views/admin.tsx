@@ -56,6 +56,8 @@ export function AdminYearPage(props: {
   return (
     <>
       <FlashBox flash={props.flash} />
+      <script type="module" src="/assets/admin-move.js"></script>
+      <div id="move-status" class="sr" role="status"></div>
       <div class="row items-center mb-12">
         <h2 class="m-0">{props.year} 年</h2>
         <form method="get" action="/admin" class="row shrink">
@@ -133,7 +135,7 @@ export function AdminYearPage(props: {
               const canMoveUp = d > 1 && byDay.get(d - 1)?.is_public !== 1;
               const canMoveDown = d < 25 && byDay.get(d + 1)?.is_public !== 1;
               return (
-                <tr>
+                <tr id={`admin-day-${d}`}>
                   <td>
                     <b class="day-state">{decemberDay(year, d)}</b>
                   </td>
@@ -170,17 +172,17 @@ export function AdminYearPage(props: {
                     </>
                   )}
                   <td>
-                    <div class="day-actions">
+                    <div class={deleteUrl ? "day-actions" : "day-actions no-day-delete"}>
                       {canMove && (canMoveUp || canMoveDown) && (
-                        <form method="post" action={`/admin/days/${year}/${d}/move`} class="day-move">
+                        <form method="post" action={`/admin/days/${year}/${d}/move`} class="day-move" data-admin-move="day">
                           <button class="btn" name="direction" value="up" disabled={!canMoveUp} aria-label={`12月${d}日の項目を前の日へ`}>↑</button>
                           <button class="btn" name="direction" value="down" disabled={!canMoveDown} aria-label={`12月${d}日の項目を次の日へ`}>↓</button>
                         </form>
                       )}
+                      {canMove && <ReturnToIdeas year={year} day={d} compact />}
                       <a class="btn day-action" href={a ? `/admin/articles/${a.id}` : `/admin/days/${year}/${d}`}>
                         編集
                       </a>
-                      {canMove && <ReturnToIdeas year={year} day={d} compact />}
                       {deleteUrl && (
                         <a class="btn day-action" href={deleteUrl} aria-label={`12月${d}日の${a?.is_public === 1 ? "記事" : "登録内容"}を削除`}>
                           削除
@@ -240,13 +242,12 @@ function IdeaBook(props: { ideas: Idea[]; year: number; defaultDay: number; sett
                   <td>
                     <div class="day-actions">
                       {props.ideas.length > 1 && (
-                        <form method="post" action={`/admin/ideas/${idea.id}/move`} class="day-move">
+                        <form method="post" action={`/admin/ideas/${idea.id}/move`} class="day-move" data-admin-move="idea">
                           <input type="hidden" name="year" value={String(year)} />
                           <button class="btn" name="direction" value="up" disabled={index === 0} aria-label="上へ移動">↑</button>
                           <button class="btn" name="direction" value="down" disabled={index === props.ideas.length - 1} aria-label="下へ移動">↓</button>
                         </form>
                       )}
-                      <a class="btn day-action" href={`/admin/ideas/${idea.id}/edit?year=${year}`}>編集</a>
                       {availableDays.length > 0 && <form method="post" action={`/admin/ideas/${idea.id}/assign`} class="day-move">
                         <input type="hidden" name="year" value={String(year)} />
                         <label>
@@ -261,7 +262,8 @@ function IdeaBook(props: { ideas: Idea[]; year: number; defaultDay: number; sett
                         </label>
                         <button class="btn day-action" type="submit">割り当て</button>
                       </form>}
-                      {idea.url ? (
+                        <a class="btn day-action" href={`/admin/ideas/${idea.id}/edit?year=${year}`}>編集</a>
+                        {idea.url ? (
                         <a class="btn day-action" href={`/admin/ideas/${idea.id}/delete?year=${year}`}>削除</a>
                       ) : (
                         <form method="post" action={`/admin/ideas/${idea.id}/delete`}>
