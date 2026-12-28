@@ -387,9 +387,9 @@ function PreviewCount({ item, year }: {
   if (!item?.preview_url) return null;
   const count = item.preview_character_count;
   return (
-    <form method="post" action={`/admin/items/${item.id}/preview-count`}>
+    <form method="post" action={`/admin/items/${item.id}/preview-count`} class={count === null ? undefined : "preview-count"}>
       <input type="hidden" name="year" value={String(year)} />
-      {count !== null && <div class="small muted">仮 {count.toLocaleString("ja-JP")}字</div>}
+      {count !== null && <span class="small muted">仮 {count.toLocaleString("ja-JP")}字</span>}
       <button class="btn day-action" type="submit" aria-label="プレビューから文字数を取得">
         {count === null ? "仮文字数を取得" : "再取得"}
       </button>
