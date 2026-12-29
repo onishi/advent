@@ -749,6 +749,27 @@ describe("公開画面", () => {
     expect(ranking).toContain('2025年 2記事目 · 5 B!');
     expect(ranking).not.toContain('article-2026-5');
   });
+  it("完走装飾は25件公開した年の25記事目だけに表示する", async () => {
+    for (let day = 1; day <= 25; day++) {
+      await insertArticle(E.DB, { year: 2025, day, url: `https://blog.example.com/finish/${day}` });
+    }
+    await E.DB.prepare("UPDATE articles SET is_public = 1 WHERE calendar_year = 2025 AND calendar_day <> 1").run();
+    const partialList = await (await req("/2025?view=list")).text();
+    expect(partialList).not.toContain("finish-card");
+    expect(partialList).not.toContain("完走");
+    expect(await (await req("/2025/25")).text()).not.toContain("finish-hero");
+    expect(await (await req("/2025")).text()).not.toContain("finish-cell");
+    await E.DB.prepare("UPDATE articles SET is_public = 1 WHERE calendar_year = 2025").run();
+    const list = await (await req("/2025?view=list")).text();
+    expect(list.match(/class="card finish-card"/g)).toHaveLength(1);
+    expect(list).toContain('href="/2025/25" aria-label="25記事目の詳細、完走"');
+    expect(list).toContain('href="/2025/24" aria-label="24記事目の詳細">24</a>');
+    const grid = await (await req("/2025")).text();
+    expect(grid.match(/class="cell filled heat-[^"]+ finish-cell"/g)).toHaveLength(1);
+    expect(await (await req("/2025/25")).text()).toContain('class="article-hero finish-hero"');
+    expect(await (await req("/2025/24")).text()).not.toContain("finish-hero");
+    expect(await (await req("/admin?year=2025")).text()).not.toContain("finish-card");
+  });
   it("不正な年・日は 404", async () => {
     expect((await req("/2026/26")).status).toBe(404);
     expect((await req("/1999")).status).toBe(404);

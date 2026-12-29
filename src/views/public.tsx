@@ -6,6 +6,10 @@ import { MetricChart, type ChartView } from "./chart";
 
 export const DAYS = Array.from({ length: 25 }, (_, i) => i + 1);
 
+function FinishBadge() {
+  return <span class="finish-badge"><span aria-hidden="true">✦</span> 完走</span>;
+}
+
 /** ランキング等、別の順番で表示しても年ごとの公開記事番号を維持する。 */
 export function articleOrdinals(articles: ArticleWithCount[]): Map<number, number> {
   const result = new Map<number, number>();
@@ -81,7 +85,7 @@ export function StatsBar({ s, articles }: { s: Summary; articles: ArticleWithCou
     <>
       <div class="stats">
         <span>
-          公開 <b>{s.publishedDays}</b>/25 記事 {s.publishedDays === 25 && <span class="badge">完走</span>}
+          公開 <b>{s.publishedDays}</b>/25 記事 {s.publishedDays === 25 && <FinishBadge />}
         </span>
         <span>
           累計ブックマーク <BookmarkTotal s={s} />
@@ -110,9 +114,9 @@ export function CalendarGrid(props: { year: number; articles: ArticleWithCount[]
             const stars = a.star_count ?? "未取得";
             const chars = a.character_count === null ? "" : `、${formatChars(a.character_count)}`;
             return (
-              <li class={`cell filled heat-${lvl}`}>
-                <a href={`/${props.year}/${a.calendar_day}`} aria-label={`${ordinal}記事目: ${displayTitle(a)}（ブックマーク ${count}、はてなスター ${stars}${chars}）`}>
-                  <span class="d">{ordinal}</span>
+              <li class={`cell filled heat-${lvl}${ordinal === 25 ? " finish-cell" : ""}`}>
+                <a href={`/${props.year}/${a.calendar_day}`} aria-label={`${ordinal}記事目: ${displayTitle(a)}（ブックマーク ${count}、はてなスター ${stars}${chars}）${ordinal === 25 ? "、完走" : ""}`}>
+                  <span class="d">{ordinal}{ordinal === 25 && <FinishBadge />}</span>
                   <span class="t">{displayTitle(a)}</span>
                   <span class="c">B! {count} / ★ {stars}</span>
                   {a.character_count !== null && <span class="w">{formatChars(a.character_count)}</span>}
@@ -159,8 +163,13 @@ export function ArticleCards({ year, articles }: { year: number; articles: Artic
   return (
     <ol class="cards" aria-label="公開記事一覧">
       {articles.map((a, index) => (
-        <li class="card">
-          <a class="article-ordinal" href={`/${year}/${a.calendar_day}`} aria-label={`${index + 1}記事目の詳細`}>{index + 1}</a>
+        <li class={index === 24 ? "card finish-card" : "card"}>
+          {index === 24 ? (
+            <a class="article-ordinal" href={`/${year}/${a.calendar_day}`} aria-label="25記事目の詳細、完走">
+              <span>25</span>
+              <FinishBadge />
+            </a>
+          ) : <a class="article-ordinal" href={`/${year}/${a.calendar_day}`} aria-label={`${index + 1}記事目の詳細`}>{index + 1}</a>}
           <Thumb a={a} />
           <div class="body">
             <div class="meta">
@@ -397,7 +406,7 @@ export function ArticlePage(props: {
           <p>記事はまだありません。</p>
         </div>
       ) : (
-        <article class="article-hero">
+        <article class={ordinal === 25 ? "article-hero finish-hero" : "article-hero"}>
           {a.image_url && (
             <a class="thumb article-image-link" href={a.url} rel="noopener" aria-label={`記事を読む: ${displayTitle(a)}`}>
               <img src={a.image_url} alt="" decoding="async" referrerpolicy="no-referrer" />
@@ -405,7 +414,7 @@ export function ArticlePage(props: {
           )}
           <div class="body">
             <div class="muted small">
-              {year}年 {ordinal}記事目
+              {year}年 {ordinal}記事目{ordinal === 25 && <> <FinishBadge /></>}
             </div>
             <h1>{displayTitle(a)}</h1>
             {a.description && <p>{a.description}</p>}
