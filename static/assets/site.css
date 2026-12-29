@@ -8,6 +8,7 @@
 .public-theme{
   --bg:#f5f8fc; --surface-2:#eaf0f7; --text:#192637; --muted:#526174; --line:#d7e0eb;
   --accent:#205eac; --focus:#205eac; --chart-star:#7950a0;
+  --finish-ink:#87560c; --finish-line:#dcb96c; --finish-surface:#fff9e9; --finish-badge-bg:#f8e6b8; --finish-badge-ink:#704407;
 }
 @media (prefers-color-scheme: dark){
   :root{
@@ -19,6 +20,7 @@
   .public-theme{
     --bg:#111a26; --surface:#192535; --surface-2:#233146; --text:#e9eff8; --muted:#a9b9cd; --line:#35465c;
     --accent:#81b6ff; --focus:#81b6ff; --chart-star:#d1aaff;
+    --finish-ink:#ffd17c; --finish-line:#9f793c; --finish-surface:#392e20; --finish-badge-bg:#604922; --finish-badge-ink:#ffe2a0;
   }
 }
 *{box-sizing:border-box}
@@ -86,6 +88,18 @@ h2{font-size:20px;margin:40px 0 12px}
 .thumb{aspect-ratio:1/1;background:var(--surface-2);overflow:hidden}
 @media (min-width:600px){.card{grid-template-columns:88px 200px minmax(0,1fr);padding:10px 10px 10px 0}.article-ordinal{font-size:68px}.card .thumb{aspect-ratio:1.91/1}}
 @media (max-width:359px){.card{grid-template-columns:44px 68px minmax(0,1fr)}.card .body{padding:8px}.article-ordinal{font-size:36px}}
+/* The 25th published article is the finish line. Keep other rows and heatmap colors unchanged. */
+.finish-badge{display:inline-flex;align-items:center;gap:2px;white-space:nowrap;padding:2px 7px;border:1px solid var(--finish-line);border-radius:999px;background:var(--finish-badge-bg);color:var(--finish-badge-ink);font:700 11px/1.3 system-ui,-apple-system,"Hiragino Sans",sans-serif;vertical-align:middle}
+.finish-card{border-color:var(--finish-line);background:linear-gradient(105deg,var(--finish-surface),var(--surface) 75%);box-shadow:inset 0 0 0 1px var(--finish-line)}
+.finish-card .article-ordinal{flex-direction:column;gap:4px;color:var(--finish-ink);padding:6px 0}
+.finish-card .article-ordinal:hover{text-decoration:none}
+.finish-card .article-ordinal:hover>span:first-child{text-decoration:underline}
+.finish-card .finish-badge{padding:2px 4px;font-size:10px}
+.finish-cell{border-color:var(--finish-line);box-shadow:inset 0 0 0 1px var(--finish-line)}
+.finish-cell .d{display:flex;align-items:center;flex-wrap:wrap;gap:3px 6px}
+.finish-cell .finish-badge{font-size:10px;padding:1px 4px}
+.finish-hero{border-color:var(--finish-line);box-shadow:inset 0 0 0 1px var(--finish-line)}
+@media(min-width:600px){.finish-card .finish-badge{font-size:12px;padding:2px 8px}}
 .article-hero .thumb{aspect-ratio:1.91/1}
 .article-image-link{display:block}
 .article-image-link:focus-visible{outline-offset:-3px}
