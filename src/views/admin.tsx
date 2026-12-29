@@ -290,7 +290,7 @@ function IdeaBook(props: { ideas: Idea[]; year: number; defaultDay: number; sett
   );
 }
 
-export function AdminIdeaEditPage({ idea, year }: { idea: Idea; year: number | null }) {
+export function AdminIdeaEditPage({ idea, year }: { idea: Idea & { memo: string }; year: number | null }) {
   const back = `/admin${year === null ? "" : `?year=${year}`}#idea-${idea.id}`;
   return (
     <section class="panel">
@@ -300,6 +300,11 @@ export function AdminIdeaEditPage({ idea, year }: { idea: Idea; year: number | n
         <label>
           ネタ
           <input type="text" name="body" maxlength={2000} value={idea.body} />
+        </label>
+        <label>
+          メモ（管理用）
+          <textarea name="memo" rows={8} maxlength={10000} placeholder="記事の構成、参考URL、調べたいことなど">{"\n" + idea.memo}</textarea>
+          <span class="small muted">この編集画面だけに表示されます。</span>
         </label>
         <DraftInputs item={idea} />
         <DraftLinks item={idea} />

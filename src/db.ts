@@ -86,17 +86,32 @@ export function getIdea(db: D1Database, id: number): Promise<Idea | null> {
   return db.prepare(`SELECT ${IDEA_FIELDS} FROM articles WHERE id = ? AND ${UNDATED}`).bind(id).first<Idea>();
 }
 
+/** 管理画面の個別編集だけでメモを読み出す。未登録のメモは空文字。 */
+export function getIdeaForEdit(db: D1Database, id: number): Promise<(Idea & { memo: string }) | null> {
+  return db.prepare(`SELECT ${IDEA_FIELDS}, COALESCE(
+      (SELECT memo FROM idea_memos WHERE article_id = articles.id), '') AS memo
+    FROM articles WHERE id = ? AND ${UNDATED}`).bind(id).first<Idea & { memo: string }>();
+}
+
 export async function addIdea(db: D1Database, body: string, draftUrl: string, previewUrl: string): Promise<void> {
   const t = now();
   await db.prepare(`INSERT INTO articles (idea, draft_url, preview_url, created_at, updated_at, position, is_public)
       VALUES (?, ?, ?, ?, ?, ${TOP_POSITION}, 0)`).bind(body, draftUrl, previewUrl, t, t).run();
 }
 
-export async function updateIdea(db: D1Database, id: number, body: string, draftUrl: string, previewUrl: string): Promise<boolean> {
-  const result = await db.prepare(`UPDATE articles SET idea = ?, draft_url = ?,
+export async function updateIdea(db: D1Database, id: number, body: string, draftUrl: string, previewUrl: string, memo: string | undefined): Promise<boolean> {
+  const update = db.prepare(`UPDATE articles SET idea = ?, draft_url = ?,
       preview_character_count = CASE WHEN preview_url = ? THEN preview_character_count END, preview_url = ?, updated_at = ?
     WHERE id = ? AND ${UNDATED} AND (url IS NOT NULL OR ? <> '' OR ? <> '' OR ? <> '')`)
-    .bind(body, draftUrl, previewUrl, previewUrl, now(), id, body, draftUrl, previewUrl).run();
+    .bind(body, draftUrl, previewUrl, previewUrl, now(), id, body, draftUrl, previewUrl);
+  // 古いフォームからの送信でも、メモを意図せず消さない。
+  if (memo === undefined) return (await update.run()).meta.changes > 0;
+  const saveMemo = db.prepare(`INSERT INTO idea_memos (article_id, memo)
+    SELECT id, ? FROM articles WHERE id = ? AND ${UNDATED}
+      AND (url IS NOT NULL OR ? <> '' OR ? <> '' OR ? <> '')
+    ON CONFLICT(article_id) DO UPDATE SET memo = excluded.memo`)
+    .bind(memo, id, body, draftUrl, previewUrl);
+  const [result] = await db.batch([update, saveMemo]);
   return result.meta.changes > 0;
 }
 
