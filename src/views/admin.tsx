@@ -301,11 +301,7 @@ export function AdminIdeaEditPage({ idea, year }: { idea: Idea & { memo: string 
           ネタ
           <input type="text" name="body" maxlength={2000} value={idea.body} />
         </label>
-        <label>
-          メモ（管理用）
-          <textarea name="memo" rows={8} maxlength={10000} placeholder="記事の構成、参考URL、調べたいことなど">{"\n" + idea.memo}</textarea>
-          <span class="small muted">この編集画面だけに表示されます。</span>
-        </label>
+        <MemoInput memo={idea.memo} />
         <DraftInputs item={idea} />
         <DraftLinks item={idea} />
         <div class="row justify-start">
@@ -430,10 +426,32 @@ function DaySettingsForm({ year, day, settings, articleId }: {
   );
 }
 
-export function AdminDayPage({ year, day, settings, flash }: {
+function MemoInput({ memo }: { memo: string }) {
+  return (
+    <label>
+      メモ（管理用）
+      <textarea name="memo" rows={8} maxlength={10000} placeholder="記事の構成、参考URL、調べたいことなど">{"\n" + memo}</textarea>
+      <span class="small muted">管理画面の個別編集だけに表示され、記事を公開しても公開されません。</span>
+    </label>
+  );
+}
+
+function AssignedMemoForm({ id, memo }: { id: number; memo: string }) {
+  return (
+    <section class="panel" id="item-memo">
+      <form method="post" action={`/admin/items/${id}/memo`} class="stack">
+        <MemoInput memo={memo} />
+        <div><button class="btn primary" type="submit">メモを保存</button></div>
+      </form>
+    </section>
+  );
+}
+
+export function AdminDayPage({ year, day, settings, memo, flash }: {
   year: number;
   day: number;
   settings: DaySettings | null;
+  memo: string | null;
   flash: Flash | null;
 }) {
   return (
@@ -445,6 +463,7 @@ export function AdminDayPage({ year, day, settings, flash }: {
         <DaySettingsForm year={year} day={day} settings={settings} />
         {settings && <ReturnToIdeas year={year} day={day} />}
       </section>
+      {settings && memo !== null && <AssignedMemoForm id={settings.id} memo={memo} />}
     </>
   );
 }
@@ -453,6 +472,7 @@ export function AdminEditPage(props: {
   article: ArticleWithCount;
   values: EditValues;
   settings: DaySettings | null;
+  memo: string | null;
   metricCount: number;
   needsHistoryChoice?: boolean;
   flash?: Flash | null;
@@ -553,6 +573,8 @@ export function AdminEditPage(props: {
         <DaySettingsForm year={a.calendar_year} day={a.calendar_day} settings={props.settings} articleId={a.id} />
         {a.is_public === 0 && <ReturnToIdeas year={a.calendar_year} day={a.calendar_day} />}
       </section>
+
+      {props.memo !== null && <AssignedMemoForm id={a.id} memo={props.memo} />}
 
       <section class="panel">
         <h2 class="mt-0">反響・メタデータ</h2>

@@ -24,6 +24,8 @@ import {
   deleteIdea,
   getIdea,
   getIdeaForEdit,
+  getAssignedMemo,
+  saveAssignedMemo,
   getPreviewTarget,
   savePreviewCharacterCount,
   listIdeas,
@@ -93,6 +95,7 @@ const FLASH: Record<string, Flash> = {
   bulk_partial: { kind: "error", message: "一部の記事でブックマーク数の取得に失敗しました。失敗した記事は既存の値を維持しています。" },
   bulk_none: { kind: "info", message: "この年には記事がありません。" },
   idea_added: { kind: "info", message: "ネタ帳に追加しました。" },
+  memo_updated: { kind: "info", message: "メモを保存しました。" },
   idea_updated: { kind: "info", message: "ネタを更新しました。" },
   idea_moved: { kind: "info", message: "ネタ帳の順番を変更しました。" },
   plan_moved: { kind: "info", message: "項目を移動しました。" },
@@ -195,7 +198,8 @@ admin.get("/days/:year/:day", async (c) => {
   const m = c.req.query("m");
   if (article) return c.redirect(`/admin/articles/${article.id}${m ? `?m=${encodeURIComponent(m)}` : ""}`, 302);
   const settings = await getDaySettings(c.env.DB, year, day);
-  return page(c, <AdminDayPage year={year} day={day} settings={settings} flash={flashFrom(m)} />, `${year}年12月${day}日`);
+  const memo = settings ? await getAssignedMemo(c.env.DB, settings.id) : null;
+  return page(c, <AdminDayPage year={year} day={day} settings={settings} memo={memo} flash={flashFrom(m)} />, `${year}年12月${day}日`);
 });
 
 function optionalHttpUrl(value: unknown): string | null {
@@ -223,6 +227,10 @@ admin.post("/days/:year/:day", async (c) => {
   if (url && await findArticleByUrl(c.env.DB, year, url)) return fail("このURLは登録済みです。");
   const idea = String(body.idea ?? "").replace(/\s*[\r\n]+\s*/g, " ").trim();
   if (idea.length > 2000) return fail("ネタは2000文字以内で入力してください。");
+  if (!article && !idea && !draftUrl && !previewUrl && !url) {
+    const settings = await getDaySettings(c.env.DB, year, day);
+    if (settings && await getAssignedMemo(c.env.DB, settings.id)) return fail("メモが残っています。登録内容を空にするには、先にメモを消すか、削除操作を行ってください。");
+  }
   let id: number | null;
   try {
     id = await saveDaySettings(c.env.DB, year, { day, idea, draft_url: draftUrl, preview_url: previewUrl }, url, article?.id ?? null);
@@ -245,6 +253,26 @@ function ideasBack(body: Record<string, unknown>, m: string): string {
   const year = Number(body.year);
   return `/admin?${isValidYear(year) ? `year=${year}&` : ""}m=${m}#ideas`;
 }
+
+admin.post("/items/:id/memo", async (c) => {
+  const id = Number(c.req.param("id"));
+  if (!Number.isSafeInteger(id) || id < 1) return c.notFound();
+  const body = await c.req.parseBody();
+  const memo = typeof body.memo === "string" ? body.memo.replace(/\r\n?/g, "\n") : null;
+  if (memo === null || memo.length > 10000) return c.text("メモは10000文字以内で入力してください。", 400);
+  try {
+    if (!(await saveAssignedMemo(c.env.DB, id, memo))) return c.notFound();
+  } catch {
+    // 非公開メモの値を含み得る DB エラーをログに出さない。
+    return c.text("保存できませんでした。画面を開き直して再試行してください。", 500);
+  }
+  const item = await c.env.DB.prepare("SELECT calendar_year, calendar_day, url IS NOT NULL AS has_article FROM articles WHERE id = ?").bind(id)
+    .first<{ calendar_year: number | null; calendar_day: number | null; has_article: number }>();
+  if (!item) return c.notFound();
+  if (item.calendar_year === null) return c.redirect(`/admin/ideas/${id}/edit`, 303);
+  const back = item.has_article ? `/admin/articles/${id}` : `/admin/days/${item.calendar_year}/${item.calendar_day}`;
+  return c.redirect(`${back}?m=memo_updated#item-memo`, 303);
+});
 
 admin.post("/items/:id/preview-count", async (c) => {
   const id = Number(c.req.param("id"));
@@ -598,9 +626,10 @@ admin.get("/articles/:id", async (c) => {
     const idea = await getIdea(c.env.DB, Number(c.req.param("id")));
     return idea?.url ? c.redirect(`/admin#idea-${idea.id}`, 302) : c.notFound();
   }
-  const [settings, metricCount] = await Promise.all([
+  const [settings, metricCount, memo] = await Promise.all([
     getDaySettings(c.env.DB, a.calendar_year, a.calendar_day),
     countMetrics(c.env.DB, a.id),
+    getAssignedMemo(c.env.DB, a.id),
   ]);
   return page(
     c,
@@ -608,6 +637,7 @@ admin.get("/articles/:id", async (c) => {
       article={a}
       values={valuesFromArticle(a)}
       settings={settings}
+      memo={memo}
       metricCount={metricCount}
       flash={flashFrom(c.req.query("m"))}
     />,
@@ -651,6 +681,7 @@ admin.post("/articles/:id", async (c) => {
         article={a}
         values={values}
         settings={await getDaySettings(c.env.DB, a.calendar_year, a.calendar_day)}
+        memo={await getAssignedMemo(c.env.DB, a.id)}
         metricCount={metricCount}
         needsHistoryChoice={needsHistoryChoice}
         flash={{ kind: "error", message }}
