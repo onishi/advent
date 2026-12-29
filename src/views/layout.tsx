@@ -63,7 +63,7 @@ export function Layout(props: { seo: Seo; children: Child; admin?: boolean }) {
           <main class="wrap">{props.children}</main>
           <footer class="site">
             <div class="wrap">
-              毎年12月1日〜25日に書いたブログ記事。ブックマーク数ははてなブックマークの記録時点の値です。
+              {props.admin ? "毎年12月1日〜25日" : "毎年12月"}に書いたブログ記事。ブックマーク数ははてなブックマークの記録時点の値です。
             </div>
           </footer>
         </body>

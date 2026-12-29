@@ -7,7 +7,7 @@ import {
   latestPublishedYear,
   listAllArticlesWithCount,
   listArticlesByYear,
-  listPublicArticlesOnSameDay,
+  listPublicArticlesOnSameOrdinal,
   listYearStats,
   publishedYears,
   type Env,
@@ -45,7 +45,6 @@ export async function resolveTopYear(db: D1Database, now: Date): Promise<number>
 
 async function renderYear(c: any, year: number) {
   const env = c.env as Env;
-  const now = new Date();
   const [articles, cal, years] = await Promise.all([
     listArticlesByYear(env.DB, year, true),
     getCalendar(env.DB, year),
@@ -61,7 +60,7 @@ async function renderYear(c: any, year: number) {
     <Layout
       seo={{
         title,
-        description: `${year}年12月1日〜25日に書いたブログ記事のアドベントカレンダー（${s.publishedDays}/25 日公開）`,
+        description: `${year}年12月に書いたブログ記事のアドベントカレンダー（${s.publishedDays}/25 記事公開）`,
         canonical: base ? `${base}/${year}` : undefined,
         image: articles.find((a) => a.image_url)?.image_url ?? null,
       }}
@@ -70,7 +69,6 @@ async function renderYear(c: any, year: number) {
         year={year}
         title={title}
         articles={articles}
-        now={now}
         view={c.req.query("view") === "list" ? "list" : "panel"}
         prevYear={prevYear}
         nextYear={nextYear}
@@ -136,32 +134,34 @@ app.get("/:year{[0-9]{4}}/:day{[0-9]{1,2}}", async (c) => {
   const day = Number(c.req.param("day"));
   if (!isValidYear(year) || !isValidDay(day)) return c.notFound();
   const db = c.env.DB;
-  const [articles, sameDayArticles] = await Promise.all([
-    listArticlesByYear(db, year, true),
-    listPublicArticlesOnSameDay(db, year, day),
-  ]);
-  const article = articles.find((a) => a.calendar_day === day) ?? null;
+  const articles = await listArticlesByYear(db, year, true);
+  const index = articles.findIndex((a) => a.calendar_day === day);
+  const article = articles[index] ?? null;
+  const ordinal = article ? index + 1 : null;
+  const sameOrdinalArticles = ordinal === null ? [] : await listPublicArticlesOnSameOrdinal(db, year, ordinal);
   const [bookmark, star] = article
     ? await Promise.all([getMetricHistory(db, article.id), getMetricHistory(db, article.id, "star")])
     : [[], []];
   const chart = c.req.query("chart");
   const chartView = chart === "bookmark" || chart === "star" ? chart : "both";
-  const prev = [...articles].reverse().find((a) => a.calendar_day < day) ?? null;
-  const next = articles.find((a) => a.calendar_day > day) ?? null;
+  const prevIndex = articles.filter((a) => a.calendar_day < day).length - 1;
+  const nextIndex = articles.findIndex((a) => a.calendar_day > day);
+  const prev = prevIndex < 0 ? null : { ...articles[prevIndex], ordinal: prevIndex + 1 };
+  const next = nextIndex < 0 ? null : { ...articles[nextIndex], ordinal: nextIndex + 1 };
   const base = siteUrl(c.env);
   c.header("Cache-Control", "no-store");
   return c.html(
     <Layout
       seo={{
         title: article
-          ? `${displayTitle(article)} | ${year}/12/${day} | ${SERVICE_NAME}`
-          : `${year}/12/${day} | ${SERVICE_NAME}`,
-        description: article?.description ?? `${year}年12月${day}日の記事`,
+          ? `${displayTitle(article)} | ${year}年 ${ordinal}記事目 | ${SERVICE_NAME}`
+          : `${year}年 記事なし | ${SERVICE_NAME}`,
+        description: article?.description ?? `${year}年 ${ordinal === null ? "記事なし" : `${ordinal}記事目`}`,
         canonical: base ? `${base}/${year}/${day}` : undefined,
         image: article?.image_url ?? null,
       }}
     >
-      <ArticlePage year={year} day={day} article={article} history={{ bookmark, star }} chartView={chartView} sameDayArticles={sameDayArticles} prev={prev} next={next} />
+      <ArticlePage year={year} ordinal={ordinal} article={article} history={{ bookmark, star }} chartView={chartView} sameOrdinalArticles={sameOrdinalArticles} prev={prev} next={next} />
     </Layout>,
     article ? 200 : 404,
   );

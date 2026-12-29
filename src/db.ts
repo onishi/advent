@@ -419,12 +419,19 @@ export async function latestPublishedYear(db: D1Database): Promise<number | null
   return r?.y ?? null;
 }
 
-export type SameDayArticle = Pick<ArticleWithCount, "calendar_year" | "title" | "url">;
+export type SameOrdinalArticle = Pick<ArticleWithCount, "calendar_year" | "calendar_day" | "title" | "url">;
 
-export async function listPublicArticlesOnSameDay(db: D1Database, year: number, day: number): Promise<SameDayArticle[]> {
+/** 公開記事だけを年内の登録日順に数える。URL には従来の登録日を使う。 */
+export async function listPublicArticlesOnSameOrdinal(db: D1Database, year: number, ordinal: number): Promise<SameOrdinalArticle[]> {
   const { results } = await db.prepare(
-    "SELECT calendar_year, title, url FROM articles WHERE calendar_day = ? AND calendar_year != ? AND is_public = 1 ORDER BY calendar_year DESC",
-  ).bind(day, year).all<SameDayArticle>();
+    `WITH ranked AS (
+      SELECT calendar_year, calendar_day, title, url,
+        ROW_NUMBER() OVER (PARTITION BY calendar_year ORDER BY calendar_day) AS ordinal
+      FROM articles WHERE is_public = 1 AND url IS NOT NULL AND calendar_year IS NOT NULL
+    )
+    SELECT calendar_year, calendar_day, title, url FROM ranked
+    WHERE ordinal = ? AND calendar_year != ? ORDER BY calendar_year DESC`,
+  ).bind(ordinal, year).all<SameOrdinalArticle>();
   return results;
 }
 
