@@ -44,7 +44,10 @@ export async function saveDaySettings(
     return null;
   }
   if (!idea && !draft_url && !preview_url && !url) {
-    await db.prepare("DELETE FROM articles WHERE calendar_year = ? AND calendar_day = ? AND url IS NULL").bind(year, day).run();
+    // メモを残したまま他の項目を空にしても、暗黙にメモを削除しない。
+    const result = await db.prepare(`DELETE FROM articles WHERE calendar_year = ? AND calendar_day = ? AND url IS NULL
+      AND NOT EXISTS (SELECT 1 FROM idea_memos WHERE article_id = articles.id AND memo <> '')`).bind(year, day).run();
+    if (!result.meta.changes && await getDaySettings(db, year, day)) throw new Error("Item still exists");
     return null;
   }
   await ensureCalendar(db, year);
@@ -91,6 +94,19 @@ export function getIdeaForEdit(db: D1Database, id: number): Promise<(Idea & { me
   return db.prepare(`SELECT ${IDEA_FIELDS}, COALESCE(
       (SELECT memo FROM idea_memos WHERE article_id = articles.id), '') AS memo
     FROM articles WHERE id = ? AND ${UNDATED}`).bind(id).first<Idea & { memo: string }>();
+}
+
+/** 日付割り当て済みの項目も記事IDに紐づく同じメモを編集する。 */
+export function getAssignedMemo(db: D1Database, id: number): Promise<string | null> {
+  return db.prepare(`SELECT COALESCE((SELECT memo FROM idea_memos WHERE article_id = articles.id), '') AS memo
+    FROM articles WHERE id = ? AND calendar_year IS NOT NULL`).bind(id).first<string>("memo");
+}
+
+export async function saveAssignedMemo(db: D1Database, id: number, memo: string): Promise<boolean> {
+  const result = await db.prepare(`INSERT INTO idea_memos (article_id, memo)
+    SELECT id, ? FROM articles WHERE id = ? AND calendar_year IS NOT NULL
+    ON CONFLICT(article_id) DO UPDATE SET memo = excluded.memo`).bind(memo, id).run();
+  return result.meta.changes > 0;
 }
 
 export async function addIdea(db: D1Database, body: string, draftUrl: string, previewUrl: string): Promise<void> {

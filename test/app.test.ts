@@ -99,7 +99,7 @@ describe("ネタ帳", () => {
   const dayIdea = (day: number) =>
     E.DB.prepare("SELECT idea, is_public FROM articles WHERE calendar_year = 2026 AND calendar_day = ?").bind(day).first<{ idea: string; is_public: number }>();
 
-  it("メモを個別編集だけで保存・再表示し、改行を保つ。非公開のまま割り当て、戻しても保つ", async () => {
+  it("メモを個別編集だけで保存・再表示し、割り当て・公開・ネタに戻す操作でも保持する", async () => {
     await post("/admin/ideas", { body: "テストのネタ", year: "2026" });
     const [a] = await ideaIds();
     const path = `/admin/ideas/${a.id}/edit`;
@@ -130,22 +130,69 @@ describe("ネタ帳", () => {
     expect(await E.DB.prepare("SELECT memo FROM idea_memos WHERE article_id = ?").bind(a.id).first("memo")).toBe(memo);
     expect((await post(`/admin/ideas/${a.id}/assign`, { year: "2026", day: "9" })).status).toBe(303);
     expect((await req(path)).status).toBe(404);
-    expect((await (await req("/admin/days/2026/9")).text())).not.toContain("秘密のメモ");
-    await E.DB.prepare("UPDATE articles SET url = ?, metrics_url = ?, is_public = 1 WHERE id = ?")
-      .bind("https://blog.example.com/memo", "https://blog.example.com/memo", a.id).run();
-    for (const route of ["/2026/9", "/2026", "/2026?view=list", "/ranking", "/archive", "/admin/export.json", "/admin/export.csv", "/admin/markdown?year=2026", `/admin/articles/${a.id}`]) {
+    const dayPath = "/admin/days/2026/9";
+    const memoPath = `/admin/items/${a.id}/memo`;
+    const assigned = await req(dayPath);
+    expect(assigned.headers.get("Cache-Control")).toBe("no-store");
+    expect(await assigned.text()).toContain("秘密のメモ");
+    expect((await post(dayPath, {})).status).toBe(400); // ネタの全項目を空にしてもメモを誤消去しない
+    expect((await post(memoPath, { memo: "割り当て後のメモ\r\n" + memo })).status).toBe(303);
+    expect(await E.DB.prepare("SELECT memo FROM idea_memos WHERE article_id = ?").bind(a.id).first("memo")).toBe("割り当て後のメモ\n" + memo);
+    mockFetch();
+    const url = "https://blog.example.com/memo";
+    expect((await post(dayPath, { idea: a.body, url })).status).toBe(303);
+    const articlePath = `/admin/articles/${a.id}`;
+    expect((await post(`${articlePath}/visibility`, { visibility: "public" })).status).toBe(303);
+    const redirect = await req(dayPath);
+    expect(redirect.status).toBe(302);
+    expect(redirect.headers.get("location")).toBe(articlePath);
+    const articleEdit = await req(articlePath);
+    expect(articleEdit.headers.get("Cache-Control")).toBe("no-store");
+    expect(await articleEdit.text()).toContain("割り当て後のメモ");
+    expect((await post(memoPath, { memo: memo + "\n公開後の追記" })).headers.get("location")).toContain("m=memo_updated#item-memo");
+    expect(await (await req(articlePath)).text()).toContain("公開後の追記");
+    expect((await post(memoPath, { memo: "a".repeat(10001) })).status).toBe(400);
+    expect((await post(memoPath, {})).status).toBe(400);
+    expect((await req(articlePath, {}, "https://advent.example")).status).toBe(403);
+    expect((await post(memoPath, { memo: "改ざん" }, "https://advent.example")).status).toBe(403);
+    expect((await req(memoPath, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", Origin: "https://evil.example" }, body: "memo=altered" })).status).toBe(403);
+    expect(await E.DB.prepare("SELECT memo FROM idea_memos WHERE article_id = ?").bind(a.id).first("memo")).toBe(memo + "\n公開後の追記");
+    // 記事のタイトルや公開設定を編集してもメモは保持される。
+    expect((await post(articlePath, { year: "2026", day: "9", url, title: "記事タイトル" })).status).toBe(303);
+    expect(await (await req(articlePath)).text()).toContain("公開後の追記");
+    for (const route of ["/2026/9", "/2026", "/2026?view=list", "/ranking", "/archive", "/admin/export.json", "/admin/export.csv", "/admin/markdown?year=2026", "/admin?year=2026"]) {
       const response = await req(route);
       expect(response.status).toBe(200);
       expect((await response.text())).not.toContain("秘密のメモ");
     }
-    await E.DB.prepare("UPDATE articles SET url = NULL, metrics_url = NULL, is_public = 0 WHERE id = ?").bind(a.id).run();
+    expect((await post(`${articlePath}/visibility`, { visibility: "private" })).status).toBe(303);
     expect((await post("/admin/days/2026/9/return", {})).status).toBe(303);
-    expect((await (await req(path)).text())).toContain("秘密のメモ");
+    expect((await (await req(path)).text())).toContain("公開後の追記");
+    expect((await post(memoPath, { memo: "古い画面からの更新" })).status).toBe(404);
     expect((await post(path, { ...form, memo: "" })).status).toBe(303);
     expect(await E.DB.prepare("SELECT memo FROM idea_memos WHERE article_id = ?").bind(a.id).first("memo")).toBe("");
     expect((await post(path, form)).status).toBe(303);
-    await post(`/admin/ideas/${a.id}/delete`, { year: "2026" });
+    await post(`/admin/ideas/${a.id}/delete`, { year: "2026", confirm: "yes" });
     expect(await E.DB.prepare("SELECT memo FROM idea_memos WHERE article_id = ?").bind(a.id).first("memo")).toBeNull();
+  });
+
+  it("ネタを経由しない公開記事にもメモを追加・移動・消去できる", async () => {
+    const url = "https://blog.example.com/direct";
+    const id = await insertArticle(E.DB, { year: 2026, day: 25, url });
+    const articlePath = `/admin/articles/${id}`;
+    const memoPath = `/admin/items/${id}/memo`;
+    expect((await post(`${articlePath}/visibility`, { visibility: "public" })).status).toBe(303);
+    expect(await (await req(articlePath)).text()).toContain('name="memo"');
+    const memo = "公開済み記事にだけ追加した管理用メモ";
+    expect((await post(memoPath, { memo })).headers.get("location")).toBe(`${articlePath}?m=memo_updated#item-memo`);
+    expect(await (await req(articlePath)).text()).toContain(memo);
+    expect(await (await req("/2026/25")).text()).not.toContain(memo);
+    expect((await post(articlePath, { year: "2025", day: "24", url })).status).toBe(303);
+    expect(await (await req(articlePath)).text()).toContain(memo);
+    expect(await (await req("/2025/24")).text()).not.toContain(memo);
+    expect((await post(memoPath, { memo: "" })).status).toBe(303);
+    expect(await (await req(articlePath)).text()).not.toContain(memo);
+    expect(await E.DB.prepare("SELECT memo FROM idea_memos WHERE article_id = ?").bind(id).first("memo")).toBe("");
   });
 
   it("ネタの追加・空いている日への割り当て・削除", async () => {
