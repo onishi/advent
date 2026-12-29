@@ -135,14 +135,14 @@ export function CalendarGrid(props: { year: number; articles: ArticleWithCount[]
   );
 }
 
-export function Thumb({ a, day }: { a: ArticleWithCount; day: number }) {
+export function Thumb({ a, day }: { a: ArticleWithCount; day?: number }) {
   return a.image_url ? (
     <div class="thumb">
       <img src={a.image_url} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
     </div>
   ) : (
     <div class="thumb empty" aria-hidden="true">
-      {day}
+      {day ?? "—"}
     </div>
   );
 }
@@ -150,13 +150,13 @@ export function Thumb({ a, day }: { a: ArticleWithCount; day: number }) {
 export function ArticleCards({ year, articles }: { year: number; articles: ArticleWithCount[] }) {
   if (articles.length === 0) return <p class="muted">まだ記事はありません。</p>;
   return (
-    <ul class="cards">
-      {articles.map((a) => (
+    <ol class="cards" aria-label="公開記事一覧">
+      {articles.map((a, index) => (
         <li class="card">
-          <Thumb a={a} day={a.calendar_day} />
+          <a class="article-ordinal" href={`/${year}/${a.calendar_day}`} aria-label={`${index + 1}記事目の詳細`}>{index + 1}</a>
+          <Thumb a={a} />
           <div class="body">
             <div class="meta">
-              <a href={`/${year}/${a.calendar_day}`}>12/{a.calendar_day}</a>
               <span>{a.bookmark_count === null ? "ブックマーク未取得" : `${a.bookmark_count} B!`}</span>
               <span>★ {a.star_count ?? "未取得"}</span>
               {a.character_count !== null && <span>{formatChars(a.character_count)}</span>}
@@ -170,7 +170,7 @@ export function ArticleCards({ year, articles }: { year: number; articles: Artic
           </div>
         </li>
       ))}
-    </ul>
+    </ol>
   );
 }
 
