@@ -588,7 +588,7 @@ describe("公開画面", () => {
     await E.DB.prepare("UPDATE articles SET is_public = 1").run();
     expect(await resolveTopYear(E.DB, new Date("2026-06-01T00:00:00Z"))).toBe(2025);
   });
-  it("25 マス、アーカイブ、他の年の同日リンク、未取得表示", async () => {
+  it("25 マス、アーカイブ、他の年の同じ記事番号へのリンク、未取得表示", async () => {
     await insertArticle(E.DB, { year: 2025, day: 3, url: "https://blog.example.com/n" });
     const id = await insertArticle(E.DB, { year: 2026, day: 3, url: "https://blog.example.com/o" });
     await E.DB.prepare("UPDATE articles SET title = '<script>alert(1)</script>' WHERE id = ?").bind(id).run();
@@ -605,12 +605,53 @@ describe("公開画面", () => {
     await insertArticle(E.DB, { year: 2024, day: 3, url: "https://blog.example.com/private-same-day" });
     expect(detail).toContain('href="/2025/3"');
     const olderDetail = await (await req("/2025/3")).text();
-    expect(olderDetail).toContain("同日の他の年");
+    expect(olderDetail).toContain("他の年の同じ記事番号");
     expect(olderDetail).toContain('href="/2026/3"');
     expect(olderDetail).not.toContain('href="/2024/3"');
     const archive = await (await req("/archive")).text();
     expect(archive).toContain('href="/2025"');
     expect(archive).toContain('href="/2026"');
+  });
+  it("欠番・非公開を飛ばした記事番号を一覧、詳細、前後、過去年、ランキングで統一する", async () => {
+    const add = async (year: number, day: number, isPublic: boolean, bookmark: number) => {
+      const id = await insertArticle(E.DB, { year, day, url: `https://blog.example.com/${year}/${day}` });
+      await E.DB.prepare("UPDATE articles SET is_public = ?, title = ?, published_at = ? WHERE id = ?")
+        .bind(isPublic ? 1 : 0, `article-${year}-${day}`, "2026-12-17T12:00:00Z", id).run();
+      await recordMetric(E.DB, { articleId: id, type: "bookmark", value: bookmark, observedAt: "2026-12-29T00:00:00Z", slot: "ordinal-test" });
+    };
+    await add(2026, 3, true, 2);
+    await add(2026, 5, false, 100);
+    await add(2026, 17, true, 50);
+    await add(2026, 24, true, 10);
+    await add(2025, 1, true, 1);
+    await add(2025, 8, false, 100);
+    await add(2025, 12, true, 5);
+    await add(2025, 17, true, 3);
+    const panel = await (await req("/2026")).text();
+    expect(panel).toContain('href="/2026/17" aria-label="2記事目:');
+    expect(panel).toContain('aria-label="4記事目: 未公開"');
+    expect(panel).toContain('2記事目 · 50 B!');
+    expect(panel).not.toContain('article-2026-5');
+    const list = await (await req("/2026?view=list")).text();
+    expect(list).toContain('href="/2026/17" aria-label="2記事目の詳細">2</a>');
+    const res = await req("/2026/17");
+    const detail = await res.text();
+    expect(res.status).toBe(200);
+    expect(detail).toContain('2026年 2記事目');
+    expect(detail).toContain('<link rel="canonical" href="https://advent.example/2026/17"');
+    expect(detail).toContain('href="/2026/3">← 1記事目');
+    expect(detail).toContain('href="/2026/24">3記事目');
+    expect(detail).toContain('href="/2025/12">2025年 2記事目');
+    expect(detail).not.toContain('href="/2025/17"');
+    expect(detail).not.toContain('12月17日');
+    expect(detail).toContain('ブログ公開');
+    const hidden = await req("/2026/5");
+    expect(hidden.status).toBe(404);
+    expect(await hidden.text()).not.toContain("article-2026-5");
+    const ranking = await (await req("/ranking")).text();
+    expect(ranking).toContain('2026年 2記事目 · 50 B!');
+    expect(ranking).toContain('2025年 2記事目 · 5 B!');
+    expect(ranking).not.toContain('article-2026-5');
   });
   it("不正な年・日は 404", async () => {
     expect((await req("/2026/26")).status).toBe(404);

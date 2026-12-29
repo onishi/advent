@@ -1,10 +1,22 @@
-import type { ArticleWithCount, MetricPoint, SameDayArticle } from "../db";
-import { dayState, formatJst } from "../time";
+import type { ArticleWithCount, MetricPoint, SameOrdinalArticle } from "../db";
+import { formatJst } from "../time";
 import { hatenaEntryUrl, urlLabel } from "../url";
 import { countStats, formatChars, formatNumber, rankArticles, totalChars } from "../stats";
 import { MetricChart, type ChartView } from "./chart";
 
 export const DAYS = Array.from({ length: 25 }, (_, i) => i + 1);
+
+/** ランキング等、別の順番で表示しても年ごとの公開記事番号を維持する。 */
+export function articleOrdinals(articles: ArticleWithCount[]): Map<number, number> {
+  const result = new Map<number, number>();
+  const counts = new Map<number, number>();
+  for (const article of [...articles].sort((a, b) => a.calendar_day - b.calendar_day)) {
+    const ordinal = (counts.get(article.calendar_year) ?? 0) + 1;
+    counts.set(article.calendar_year, ordinal);
+    result.set(article.id, ordinal);
+  }
+  return result;
+}
 
 export function displayTitle(a: Pick<ArticleWithCount, "title" | "url">): string {
   return a.title?.trim() || urlLabel(a.url);
@@ -69,7 +81,7 @@ export function StatsBar({ s, articles }: { s: Summary; articles: ArticleWithCou
     <>
       <div class="stats">
         <span>
-          公開 <b>{s.publishedDays}</b>/25 日 {s.publishedDays === 25 && <span class="badge">完走</span>}
+          公開 <b>{s.publishedDays}</b>/25 記事 {s.publishedDays === 25 && <span class="badge">完走</span>}
         </span>
         <span>
           累計ブックマーク <BookmarkTotal s={s} />
@@ -81,29 +93,26 @@ export function StatsBar({ s, articles }: { s: Summary; articles: ArticleWithCou
         )}
         <CharTotal articles={articles} />
       </div>
-      <progress class="progress" max={25} value={s.publishedDays} aria-label="公開済み日数" />
+      <progress class="progress" max={25} value={s.publishedDays} aria-label="公開済み記事数" />
     </>
   );
 }
 
-export function CalendarGrid(props: { year: number; articles: ArticleWithCount[]; now: Date }) {
-  const byDay = new Map(props.articles.map((a) => [a.calendar_day, a]));
+export function CalendarGrid(props: { year: number; articles: ArticleWithCount[] }) {
   return (
     <>
-      <ol class="grid" aria-label={`${props.year}年12月のカレンダー`}>
-        {DAYS.map((day) => {
-          const a = byDay.get(day);
-          const state = dayState(props.now, props.year, day);
-          const today = state === "today" ? " today" : "";
+      <ol class="grid" aria-label={`${props.year}年の公開記事一覧`}>
+        {DAYS.map((ordinal) => {
+          const a = props.articles[ordinal - 1];
           if (a) {
             const lvl = heatLevel(a.bookmark_count);
             const count = a.bookmark_count ?? "未取得";
             const stars = a.star_count ?? "未取得";
             const chars = a.character_count === null ? "" : `、${formatChars(a.character_count)}`;
             return (
-              <li class={`cell filled heat-${lvl}${today}`}>
-                <a href={`/${props.year}/${day}`} aria-label={`12月${day}日: ${displayTitle(a)}（ブックマーク ${count}、はてなスター ${stars}${chars}）`}>
-                  <span class="d">{day}</span>
+              <li class={`cell filled heat-${lvl}`}>
+                <a href={`/${props.year}/${a.calendar_day}`} aria-label={`${ordinal}記事目: ${displayTitle(a)}（ブックマーク ${count}、はてなスター ${stars}${chars}）`}>
+                  <span class="d">{ordinal}</span>
                   <span class="t">{displayTitle(a)}</span>
                   <span class="c">B! {count} / ★ {stars}</span>
                   {a.character_count !== null && <span class="w">{formatChars(a.character_count)}</span>}
@@ -111,13 +120,11 @@ export function CalendarGrid(props: { year: number; articles: ArticleWithCount[]
               </li>
             );
           }
-          const cls = state === "future" ? "future" : state === "today" ? "today" : "missed";
-          const label = state === "future" ? "" : state === "today" ? "まもなく" : "—";
           return (
-            <li class={`cell ${cls}`}>
-              <div aria-label={`12月${day}日: ${state === "future" ? "これから" : "未登録"}`}>
-                <span class="d">{day}</span>
-                <span class="s">{label}</span>
+            <li class="cell future">
+              <div aria-label={`${ordinal}記事目: 未公開`}>
+                <span class="d">{ordinal}</span>
+                <span class="s">—</span>
               </div>
             </li>
           );
@@ -178,7 +185,6 @@ export function CalendarPage(props: {
   year: number;
   title: string;
   articles: ArticleWithCount[];
-  now: Date;
   view: "panel" | "list";
   prevYear: number | null;
   nextYear: number | null;
@@ -204,7 +210,7 @@ export function CalendarPage(props: {
         </a>
       </nav>
       {props.view === "panel" ? (
-        <CalendarGrid year={props.year} articles={props.articles} now={props.now} />
+        <CalendarGrid year={props.year} articles={props.articles} />
       ) : (
         <ArticleCards year={props.year} articles={props.articles} />
       )}
@@ -221,6 +227,7 @@ export function CalendarPage(props: {
 }
 
 export function TopArticles({ articles }: { articles: ArticleWithCount[] }) {
+  const ordinals = articleOrdinals(articles);
   const top = rankArticles(articles, 3);
   // 取得済みが少ないうちはランキングを出さない
   if (top.length < 3) return null;
@@ -233,7 +240,7 @@ export function TopArticles({ articles }: { articles: ArticleWithCount[] }) {
             <a href={`/${a.calendar_year}/${a.calendar_day}`}>{displayTitle(a)}</a>
             <span class="muted small">
               {" "}
-              12/{a.calendar_day} · {a.bookmark_count} B!
+              {ordinals.get(a.id)}記事目 · {a.bookmark_count} B!
               {a.character_count !== null && ` · ${formatChars(a.character_count)}`}
             </span>
           </li>
@@ -279,7 +286,7 @@ export function ArchivePage({ years }: { years: { year: number; title: string | 
                   </h3>
                   <div class="meta">
                     <span>
-                      公開 {days}/25 日{days === 25 && " 完走"}
+                      公開 {days}/25 記事{days === 25 && " 完走"}
                     </span>
                     <span>
                       累計ブックマーク <YearTotal articles={y.articles} />
@@ -300,6 +307,7 @@ export function ArchivePage({ years }: { years: { year: number; title: string | 
 }
 
 export function RankingPage({ articles }: { articles: ArticleWithCount[] }) {
+  const ordinals = articleOrdinals(articles);
   const top = rankArticles(articles, 20);
   const years = [...new Set(articles.map((a) => a.calendar_year))].sort((a, b) => b - a);
   return (
@@ -318,7 +326,7 @@ export function RankingPage({ articles }: { articles: ArticleWithCount[] }) {
               <a href={`/${a.calendar_year}/${a.calendar_day}`}>{displayTitle(a)}</a>
               <span class="muted small">
                 {" "}
-                {a.calendar_year}/12/{a.calendar_day} · {a.bookmark_count} B!
+                {a.calendar_year}年 {ordinals.get(a.id)}記事目 · {a.bookmark_count} B!
                 {a.character_count !== null && ` · ${formatChars(a.character_count)}`}
               </span>
             </li>
@@ -370,23 +378,23 @@ export function RankingPage({ articles }: { articles: ArticleWithCount[] }) {
 
 export function ArticlePage(props: {
   year: number;
-  day: number;
+  ordinal: number | null;
   article: ArticleWithCount | null;
   history: Record<"bookmark" | "star", MetricPoint[]>;
   chartView: ChartView;
-  sameDayArticles: SameDayArticle[];
-  prev: ArticleWithCount | null;
-  next: ArticleWithCount | null;
+  sameOrdinalArticles: SameOrdinalArticle[];
+  prev: (ArticleWithCount & { ordinal: number }) | null;
+  next: (ArticleWithCount & { ordinal: number }) | null;
 }) {
-  const { year, day, article: a } = props;
+  const { year, ordinal, article: a } = props;
   return (
     <>
       <p class="small">
-        <a href={`/${year}`}>{year} のカレンダー</a> / 12月{day}日
+        <a href={`/${year}`}>{year} のカレンダー</a> / {ordinal === null ? "記事なし" : `${ordinal}記事目`}
       </p>
       {!a ? (
         <div class="panel">
-          <p>12月{day}日の記事はまだありません。</p>
+          <p>記事はまだありません。</p>
         </div>
       ) : (
         <article class="article-hero">
@@ -397,7 +405,7 @@ export function ArticlePage(props: {
           )}
           <div class="body">
             <div class="muted small">
-              {year}年12月{day}日
+              {year}年 {ordinal}記事目
             </div>
             <h1>{displayTitle(a)}</h1>
             {a.description && <p>{a.description}</p>}
@@ -435,26 +443,26 @@ export function ArticlePage(props: {
           </div>
         </article>
       )}
-      {props.sameDayArticles.length > 0 && (
-        <nav class="panel mt-24" aria-labelledby="same-day-heading">
-          <h2 id="same-day-heading" class="mt-0">同日の他の年</h2>
+      {props.sameOrdinalArticles.length > 0 && (
+        <nav class="panel mt-24" aria-labelledby="same-ordinal-heading">
+          <h2 id="same-ordinal-heading" class="mt-0">他の年の同じ記事番号</h2>
           <ul>
-            {props.sameDayArticles.map((article) => (
-              <li><a href={`/${article.calendar_year}/${day}`}>{article.calendar_year}年 · {displayTitle(article)}</a></li>
+            {props.sameOrdinalArticles.map((article) => (
+              <li><a href={`/${article.calendar_year}/${article.calendar_day}`}>{article.calendar_year}年 {ordinal}記事目 · {displayTitle(article)}</a></li>
             ))}
           </ul>
         </nav>
       )}
-      <nav class="daynav" aria-label="日付の移動">
+      <nav class="daynav" aria-label="記事の移動">
         <span>
           {props.prev && (
-            <a href={`/${year}/${props.prev.calendar_day}`}>← 12/{props.prev.calendar_day} {displayTitle(props.prev)}</a>
+            <a href={`/${year}/${props.prev.calendar_day}`}>← {props.prev.ordinal}記事目 {displayTitle(props.prev)}</a>
           )}
         </span>
         <span class="align-right">
           {props.next && (
             <a href={`/${year}/${props.next.calendar_day}`}>
-              12/{props.next.calendar_day} {displayTitle(props.next)} →
+              {props.next.ordinal}記事目 {displayTitle(props.next)} →
             </a>
           )}
         </span>
