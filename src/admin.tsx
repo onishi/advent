@@ -23,6 +23,7 @@ import {
   assignIdea,
   deleteIdea,
   getIdea,
+  getIdeaForEdit,
   getPreviewTarget,
   savePreviewCharacterCount,
   listIdeas,
@@ -281,7 +282,7 @@ admin.post("/ideas", async (c) => {
 });
 
 admin.get("/ideas/:id/edit", async (c) => {
-  const idea = await getIdea(c.env.DB, Number(c.req.param("id")));
+  const idea = await getIdeaForEdit(c.env.DB, Number(c.req.param("id")));
   if (!idea) return c.notFound();
   const year = Number(c.req.query("year"));
   return page(c, <AdminIdeaEditPage idea={idea} year={isValidYear(year) ? year : null} />, "ネタを編集");
@@ -294,11 +295,20 @@ admin.post("/ideas/:id/edit", async (c) => {
   const preview = optionalHttpUrl(body.preview_url);
   if (preview === null) return c.text("プレビューURLは http または https で入力してください。", 400);
   if (draft === null || text.length > 2000) return c.text("ネタまたは下書きURLが不正です", 400);
+  const memo = body.memo === undefined ? undefined : typeof body.memo === "string" ? body.memo.replace(/\r\n?/g, "\n") : null;
+  if (memo === null || (memo !== undefined && memo.length > 10000)) {
+    return c.text("メモは10000文字以内で入力してください。", 400);
+  }
   const id = Number(c.req.param("id"));
   const item = await getIdea(c.env.DB, id);
   if (!item) return c.notFound();
   if (!text && !draft && !preview && !item.url) return c.text("ネタ、下書きURL、プレビューURLのいずれかを入力してください", 400);
-  if (!(await updateIdea(c.env.DB, id, text, draft, preview))) return c.notFound();
+  try {
+    if (!(await updateIdea(c.env.DB, id, text, draft, preview, memo))) return c.notFound();
+  } catch {
+    // 非公開メモの値を含み得る DB エラーをログに出さない。
+    return c.text("保存できませんでした。画面を開き直して再試行してください。", 500);
+  }
   return c.redirect(ideasBack(body, "idea_updated"), 303);
 });
 

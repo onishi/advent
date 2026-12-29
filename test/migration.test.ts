@@ -6,7 +6,7 @@ it("0004 までの項目と記事 ID、公開状態、反響履歴を移行す�
   const db = env.DB;
   const migrations = env.TEST_MIGRATIONS;
   // Recreate the pre-upgrade schema in this test's isolated database.
-  await db.exec("DROP TABLE day_swap_source; DROP TABLE article_metrics; DROP TABLE articles; DROP TABLE day_settings; DROP TABLE ideas; DROP TABLE calendars;");
+  await db.exec("DROP TABLE IF EXISTS idea_memos; DROP TABLE day_swap_source; DROP TABLE article_metrics; DROP TABLE articles; DROP TABLE day_settings; DROP TABLE ideas; DROP TABLE calendars;");
   await applyD1Migrations(db, migrations.slice(0, 4), "upgrade_migrations");
   await db.batch([
     db.prepare("INSERT INTO calendars (year, created_at, updated_at) VALUES (2026, 't', 't')"),
@@ -42,7 +42,7 @@ it("0004 までの項目と記事 ID、公開状態、反響履歴を移行す�
 it("0005 のプレビューを移し、項目と履歴、ID の採番を保持する", async () => {
   const db = env.DB;
   const migrations = env.TEST_MIGRATIONS;
-  await db.exec("DROP TABLE day_swap_source; DROP TABLE article_metrics; DROP TABLE articles; DROP TABLE day_settings; DROP TABLE ideas; DROP TABLE calendars;");
+  await db.exec("DROP TABLE IF EXISTS idea_memos; DROP TABLE day_swap_source; DROP TABLE article_metrics; DROP TABLE articles; DROP TABLE day_settings; DROP TABLE ideas; DROP TABLE calendars;");
   await applyD1Migrations(db, migrations.slice(0, 5), "preview_upgrade_migrations");
   await db.batch([
     db.prepare("INSERT INTO calendars (year, created_at, updated_at) VALUES (2026, 't', 't')"),
@@ -74,4 +74,24 @@ it("0005 のプレビューを移し、項目と履歴、ID の採番を保持�
   expect((await db.prepare("PRAGMA foreign_key_check").all()).results).toEqual([]);
   expect(await db.prepare("SELECT name FROM sqlite_master WHERE name = 'idx_article_metrics_latest'").first("name"))
     .toBe("idx_article_metrics_latest");
+});
+
+
+it("0007 からのメモ追加では既存のネタ・記事・観測履歴が変わらない", async () => {
+  const db = env.DB;
+  await db.exec("DROP TABLE IF EXISTS idea_memos; DELETE FROM article_metrics; DELETE FROM articles; DELETE FROM calendars;");
+  await db.batch([
+    db.prepare("INSERT INTO calendars (year, created_at, updated_at) VALUES (2026, 't', 't')"),
+    db.prepare(`INSERT INTO articles (id, calendar_year, calendar_day, url, idea, is_public, created_at, updated_at, position)
+      VALUES (42, NULL, NULL, NULL, 'existing idea', 0, 't', 't', 2),
+      (43, 2026, 1, 'https://example.com/article', '', 1, 't', 't', 0)`),
+    db.prepare("INSERT INTO article_metrics (article_id, metric_type, value, observed_at, collection_slot) VALUES (43, 'star', 5, 't', 'initial')"),
+  ]);
+  const articles = (await db.prepare("SELECT * FROM articles ORDER BY id").all()).results;
+  const metrics = (await db.prepare("SELECT * FROM article_metrics").all()).results;
+  await applyD1Migrations(db, env.TEST_MIGRATIONS.slice(7), "idea_memo_upgrade");
+  expect((await db.prepare("SELECT * FROM articles ORDER BY id").all()).results).toEqual(articles);
+  expect((await db.prepare("SELECT * FROM article_metrics").all()).results).toEqual(metrics);
+  expect(await db.prepare("SELECT COUNT(*) AS n FROM idea_memos").first("n")).toBe(0);
+  expect((await db.prepare("PRAGMA foreign_key_check").all()).results).toEqual([]);
 });

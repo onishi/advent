@@ -99,6 +99,55 @@ describe("ネタ帳", () => {
   const dayIdea = (day: number) =>
     E.DB.prepare("SELECT idea, is_public FROM articles WHERE calendar_year = 2026 AND calendar_day = ?").bind(day).first<{ idea: string; is_public: number }>();
 
+  it("メモを個別編集だけで保存・再表示し、改行を保つ。非公開のまま割り当て、戻しても保つ", async () => {
+    await post("/admin/ideas", { body: "テストのネタ", year: "2026" });
+    const [a] = await ideaIds();
+    const path = `/admin/ideas/${a.id}/edit`;
+    const memo = "\n秘密のメモ\n<script>alert('memo')</script>\n参考URL https://example.com";
+    const form = { body: a.body, year: "2026", memo };
+    expect((await (await req(path)).text())).toContain('name="memo"');
+    expect((await post(path, form)).status).toBe(303);
+    const edit = await req(path);
+    expect(edit.headers.get("Cache-Control")).toBe("no-store");
+    const html = await edit.text();
+    expect(html).toContain("秘密のメモ");
+    expect(html).toContain("&lt;script&gt;");
+    expect(html).not.toContain("<script>alert('memo')</script>");
+    expect(await E.DB.prepare("SELECT memo FROM idea_memos WHERE article_id = ?").bind(a.id).first("memo")).toBe(memo);
+    for (const route of ["/admin?year=2026", "/2026", "/2026?view=list", "/ranking", "/archive", "/admin/export.json", "/admin/export.csv", "/admin/markdown?year=2026"]) {
+      const response = await req(route);
+      expect((await response.text())).not.toContain("秘密のメモ");
+    }
+    expect((await post(path, { ...form, memo: "a".repeat(10001) })).status).toBe(400);
+    expect(await E.DB.prepare("SELECT memo FROM idea_memos WHERE article_id = ?").bind(a.id).first("memo")).toBe(memo);
+    expect((await req(path, {}, "https://advent.example")).status).toBe(403);
+    expect((await post(path, form, "https://advent.example")).status).toBe(403);
+    expect((await req(path, {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", Origin: "https://evil.example" },
+      body: new URLSearchParams({ ...form, memo: "改ざん" }).toString(),
+    })).status).toBe(403);
+    expect((await post(path, { body: a.body })).status).toBe(303);
+    expect(await E.DB.prepare("SELECT memo FROM idea_memos WHERE article_id = ?").bind(a.id).first("memo")).toBe(memo);
+    expect((await post(`/admin/ideas/${a.id}/assign`, { year: "2026", day: "9" })).status).toBe(303);
+    expect((await req(path)).status).toBe(404);
+    expect((await (await req("/admin/days/2026/9")).text())).not.toContain("秘密のメモ");
+    await E.DB.prepare("UPDATE articles SET url = ?, metrics_url = ?, is_public = 1 WHERE id = ?")
+      .bind("https://blog.example.com/memo", "https://blog.example.com/memo", a.id).run();
+    for (const route of ["/2026/9", "/2026", "/2026?view=list", "/ranking", "/archive", "/admin/export.json", "/admin/export.csv", "/admin/markdown?year=2026", `/admin/articles/${a.id}`]) {
+      const response = await req(route);
+      expect(response.status).toBe(200);
+      expect((await response.text())).not.toContain("秘密のメモ");
+    }
+    await E.DB.prepare("UPDATE articles SET url = NULL, metrics_url = NULL, is_public = 0 WHERE id = ?").bind(a.id).run();
+    expect((await post("/admin/days/2026/9/return", {})).status).toBe(303);
+    expect((await (await req(path)).text())).toContain("秘密のメモ");
+    expect((await post(path, { ...form, memo: "" })).status).toBe(303);
+    expect(await E.DB.prepare("SELECT memo FROM idea_memos WHERE article_id = ?").bind(a.id).first("memo")).toBe("");
+    expect((await post(path, form)).status).toBe(303);
+    await post(`/admin/ideas/${a.id}/delete`, { year: "2026" });
+    expect(await E.DB.prepare("SELECT memo FROM idea_memos WHERE article_id = ?").bind(a.id).first("memo")).toBeNull();
+  });
+
   it("ネタの追加・空いている日への割り当て・削除", async () => {
     expect((await post("/admin/ideas", { body: "ネタA\n続き", year: "2026" })).headers.get("location")).toBe("/admin?year=2026&m=idea_added#ideas");
     await post("/admin/ideas", { body: "ネタB", year: "2026" });
