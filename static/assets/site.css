@@ -76,9 +76,16 @@ footer.site{border-top:1px solid var(--line);padding:16px 0 32px;color:var(--mut
 .legend i{display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid var(--line)}
 h2{font-size:20px;margin:40px 0 12px}
 .cards{list-style:none;padding:0;margin:0;display:grid;gap:12px}
-.card{display:grid;grid-template-columns:96px 1fr;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+@font-face{font-family:"Barlow Condensed Numerals";src:url("/assets/fonts/barlow-condensed-bold-italic-numerals.woff") format("woff");font-weight:700;font-style:italic;font-display:swap;unicode-range:U+0030-0039}
+.card{display:grid;grid-template-columns:52px 86px minmax(0,1fr);align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.article-ordinal{display:flex;align-items:center;justify-content:center;align-self:stretch;font-family:"Barlow Condensed Numerals","Arial Narrow","Impact",sans-serif;font-weight:700;font-style:italic;font-size:clamp(38px,9vw,60px);font-variant-numeric:lining-nums tabular-nums;line-height:1;color:var(--accent);text-decoration:none}
+.article-ordinal:hover{text-decoration:underline}
+.article-ordinal:focus-visible{outline-offset:-3px}
+.card .thumb{border-radius:8px}
+.card .body{min-width:0;overflow-wrap:anywhere}
 .thumb{aspect-ratio:1/1;background:var(--surface-2);overflow:hidden}
-@media (min-width:600px){.card{grid-template-columns:200px 1fr}.card .thumb{aspect-ratio:1.91/1}}
+@media (min-width:600px){.card{grid-template-columns:88px 200px minmax(0,1fr);padding:10px 10px 10px 0}.article-ordinal{font-size:68px}.card .thumb{aspect-ratio:1.91/1}}
+@media (max-width:359px){.card{grid-template-columns:44px 68px minmax(0,1fr)}.card .body{padding:8px}.article-ordinal{font-size:36px}}
 .article-hero .thumb{aspect-ratio:1.91/1}
 .article-image-link{display:block}
 .article-image-link:focus-visible{outline-offset:-3px}

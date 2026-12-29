@@ -657,3 +657,19 @@ describe("Cloudflare Access JWT", () => {
     expect((await verifyAccessJwt("a.b.c", {}, {})).ok).toBe(false);
   });
 });
+
+
+describe("公開記事リスト", () => {
+  it("空き日があっても公開順の連番を表示し、画像と本文を続ける", async () => {
+    await insertArticle(E.DB, { year: 2026, day: 3, url: "https://blog.example.com/a" });
+    const id = await insertArticle(E.DB, { year: 2026, day: 17, url: "https://blog.example.com/b" });
+    await E.DB.prepare("UPDATE articles SET is_public = 1").run();
+    await E.DB.prepare("UPDATE articles SET image_url = ? WHERE id = ?").bind("https://blog.example.com/ogp.png", id).run();
+    const html = await (await req("/2026?view=list")).text();
+    const list = html.match(/<ol class="cards"[^>]*>([\s\S]*?)<\/ol>/)?.[1] ?? "";
+    expect(list).toContain('href="/2026/3" aria-label="1記事目の詳細">1</a><div class="thumb empty"');
+    expect(list).toContain('href="/2026/17" aria-label="2記事目の詳細">2</a><div class="thumb"><img src="https://blog.example.com/ogp.png"');
+    expect(list).not.toContain(">12/");
+    expect(list).toContain('class="body"');
+  });
+});
