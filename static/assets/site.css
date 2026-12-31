@@ -3,7 +3,7 @@
   --bg:#faf8f5; --surface:#ffffff; --surface-2:#f1ede6; --text:#1f1d1a; --muted:#6b655c; --line:#e2ddd4;
   --accent:#9b2c2c; --accent-ink:#ffffff; --link:#1d5c8f; --focus:#c2410c;
   --heat-1:#e3efe6; --heat-2:#c3dfcb; --heat-3:#94c6a3; --heat-4:#5c9f73; --heat-5:#2f6b45;
-  --heat-ink-strong:#ffffff;
+  --heat-ink-strong:#ffffff; --heat-4-ink:#14231a;
 }
 .public-theme{
   --bg:#f5f8fc; --surface-2:#eaf0f7; --text:#192637; --muted:#526174; --line:#d7e0eb;
@@ -15,7 +15,7 @@
     --bg:#15171a; --surface:#1d2024; --surface-2:#262a2f; --text:#ece8e1; --muted:#a59f95; --line:#33373d;
     --accent:#e07a6a; --accent-ink:#15171a; --link:#8cc4f0; --focus:#fb923c;
     --heat-1:#1f3326; --heat-2:#264a32; --heat-3:#2f6640; --heat-4:#3d8a55; --heat-5:#5fb87b;
-    --heat-ink-strong:#0d1410;
+    --heat-ink-strong:#0d1410; --heat-4-ink:#000000;
   }
   .public-theme{
     --bg:#111a26; --surface:#192535; --surface-2:#233146; --text:#e9eff8; --muted:#a9b9cd; --line:#35465c;
@@ -65,7 +65,9 @@ footer.site{border-top:1px solid var(--line);padding:16px 0 32px;color:var(--mut
 .cell.today .d::after{content:"今日";font-size:10px;font-weight:700;margin-left:4px;padding:0 5px;border-radius:999px;background:var(--accent);color:var(--accent-ink);vertical-align:2px}
 .cell.filled a:hover{filter:brightness(.97)}
 .heat-0{background:var(--surface)} .heat-1{background:var(--heat-1)} .heat-2{background:var(--heat-2)}
-.heat-3{background:var(--heat-3)} .heat-4{background:var(--heat-4);color:var(--heat-ink-strong)} .heat-5{background:var(--heat-5);color:var(--heat-ink-strong)}
+.heat-3{background:var(--heat-3)} .heat-4{background:var(--heat-4);color:var(--heat-4-ink)} .heat-5{background:var(--heat-5);color:var(--heat-ink-strong)}
+/* On mid and dark heat backgrounds the muted gray loses contrast, so the character count follows the cell's text color. */
+.cell.heat-2 .w,.cell.heat-3 .w,.cell.heat-4 .w,.cell.heat-5 .w{color:inherit}
 .heat-u{background:var(--surface)}
 @media (max-width:599px){
   .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
