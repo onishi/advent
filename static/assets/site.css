@@ -142,6 +142,17 @@ th{color:var(--muted);font-weight:600;white-space:nowrap}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 td.num .small{white-space:normal}
 .table-scroll{overflow-x:auto}
+/* 年別集計は8列あり、狭い画面では1位の題名が数文字で折り返す。年ごとのまとまりにして、見出しは各値の上に出す */
+@media (max-width:719px){
+  .year-ranking,.year-ranking tbody{display:block}
+  .year-ranking thead{display:none}
+  .year-ranking tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px;margin:0 0 12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+  .year-ranking td,.year-ranking td.num{display:block;min-width:0;padding:0;border:0;text-align:left;white-space:normal;overflow-wrap:anywhere}
+  .year-ranking td[data-label]::before{content:attr(data-label);display:block;color:var(--muted);font-size:12px;line-height:1.5}
+  .year-ranking .year,.year-ranking .best{grid-column:1/-1}
+  .year-ranking .year{font-size:18px;font-weight:700}
+  .year-ranking .best{font-size:15px}
+}
 .admin-day-table{min-width:640px}
 .admin-day-table thead{background:var(--surface-2)}
 .admin-day-table tbody tr:nth-child(odd){background:var(--surface)}

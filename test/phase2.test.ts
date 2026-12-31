@@ -152,6 +152,12 @@ describe("公開画面の追加", () => {
     const ranking = await (await req("/ranking")).text();
     expect(ranking.indexOf("/2025/3")).toBeLessThan(ranking.indexOf("/2025/1\""));
     expect(ranking).toContain(">20<"); // 中央値
+    // 狭い画面では表の見出しを隠すので、どの値にも見出しと同じ名前を付ける
+    const yearly = ranking.slice(ranking.indexOf('class="year-ranking"'));
+    const headings = [...yearly.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1]);
+    const row = yearly.slice(yearly.indexOf("<tbody>"), yearly.indexOf("</tr>", yearly.indexOf("<tbody>")));
+    expect(headings).toEqual(["年", "記事", "取得済み", "合計", "平均", "中央値", "合計文字数", "1位"]);
+    expect([...row.matchAll(/data-label="([^"]*)"/g)].map((m) => m[1])).toEqual(headings.slice(1));
     const year = await (await req("/2025")).text();
     expect(year).toContain("よく読まれた記事");
     expect(year).toContain("中央値");
