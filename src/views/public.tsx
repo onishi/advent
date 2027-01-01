@@ -344,7 +344,7 @@ export function RankingPage({ articles }: { articles: ArticleWithCount[] }) {
       )}
       <h2>年別</h2>
       <div class="table-scroll">
-        <table>
+        <table class="year-ranking">
           <thead>
             <tr>
               <th>年</th>
@@ -365,16 +365,16 @@ export function RankingPage({ articles }: { articles: ArticleWithCount[] }) {
               const chars = totalChars(list);
               return (
                 <tr>
-                  <td>
+                  <td class="year">
                     <a href={`/${y}`}>{y}</a>
                   </td>
-                  <td class="num">{cs.articleCount}</td>
-                  <td class="num">{cs.measuredCount}</td>
-                  <td class="num">{cs.measuredCount ? formatNumber(cs.total) : "—"}</td>
-                  <td class="num">{formatNumber(cs.average)}</td>
-                  <td class="num">{formatNumber(cs.median)}</td>
-                  <td class="num">{chars.counted ? formatChars(chars.total) : "—"}</td>
-                  <td>{best ? <a href={`/${y}/${best.calendar_day}`}>{displayTitle(best)}</a> : "—"}</td>
+                  <td class="num" data-label="記事">{cs.articleCount}</td>
+                  <td class="num" data-label="取得済み">{cs.measuredCount}</td>
+                  <td class="num" data-label="合計">{cs.measuredCount ? formatNumber(cs.total) : "—"}</td>
+                  <td class="num" data-label="平均">{formatNumber(cs.average)}</td>
+                  <td class="num" data-label="中央値">{formatNumber(cs.median)}</td>
+                  <td class="num" data-label="合計文字数">{chars.counted ? formatChars(chars.total) : "—"}</td>
+                  <td class="best" data-label="1位">{best ? <a href={`/${y}/${best.calendar_day}`}>{displayTitle(best)}</a> : "—"}</td>
                 </tr>
               );
             })}
