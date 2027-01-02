@@ -74,6 +74,9 @@ describe("日付ごとのグラフ", () => {
     expect(star).not.toContain("ブックマーク数（棒・右軸）");
     expect(star).toContain('aria-current="true">文字数とスター数</a>');
     expect(star).toContain('href="/admin/chart?year=2025&amp;line=star&amp;bar=characters">棒と折れ線を入れ替える</a>');
+    expect(star).toContain('<a href="/admin/chart?year=2025&amp;line=characters&amp;bar=star" aria-current="page">2025</a>');
+    expect(star).toContain('<a href="/admin/chart?year=2026&amp;line=characters&amp;bar=star">2026</a>');
+    expect(star).toContain("2025年12月（記事）");
     const swapped = await (await req("/admin/chart?year=2025&line=star&bar=characters")).text();
     expect(swapped).toContain("スター数（折れ線・左軸）");
     expect(swapped).toContain("文字数（棒・右軸）");

@@ -24,7 +24,7 @@ describe("管理画面で年を指定しないときの年", () => {
   it("暦が 2027 年になっても、始めるまではどの画面も 2026 年", async () => {
     const top = await html("/admin");
     expect(top).toContain("<h2 class=\"m-0\">2026 年</h2>");
-    expect(top).not.toContain('<option value="2027"');
+    expect(top).not.toContain('href="/admin?year=2027"');
     expect(top).toContain('action="/admin/calendars/2027/start"');
     for (const path of ["/admin/chart", "/admin/bulk", "/admin/markdown", "/admin/markdown?format=hatena", "/admin/chart?year=x", "/admin/bulk?year=x"]) {
       expect(await html(path), path).toContain('href="/admin?year=2026"');
@@ -48,6 +48,6 @@ describe("管理画面で年を指定しないときの年", () => {
     await saveDaySettings(E.DB, 2027, { day: 1, idea: "来年のネタ", draft_url: "", preview_url: "" }, null, null);
     const top = await html("/admin");
     expect(top).toContain("<h2 class=\"m-0\">2026 年</h2>");
-    expect(top).toContain('<option value="2027"');
+    expect(top).toContain('<a href="/admin?year=2027">2027</a>');
   });
 });

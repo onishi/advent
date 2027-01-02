@@ -42,6 +42,14 @@ function MetricsStatus({ a, compact }: { a: ArticleWithCount; compact?: boolean 
   );
 }
 
+function YearNav({ year, years, href }: { year: number; years: number[]; href: (year: number) => string }) {
+  return (
+    <nav class="view-switch m-0 shrink" aria-label="年の切替">
+      {years.map((y) => <a href={href(y)} aria-current={y === year ? "page" : undefined}>{y}</a>)}
+    </nav>
+  );
+}
+
 export function AdminYearPage(props: {
   year: number;
   years: number[];
@@ -64,21 +72,7 @@ export function AdminYearPage(props: {
       <div id="move-status" class="sr" role="status"></div>
       <div class="row items-center mb-12">
         <h2 class="m-0">{props.year} 年</h2>
-        <form method="get" action="/admin" class="row shrink">
-          <label class="shrink">
-            <span class="sr">年を選ぶ</span>
-            <select name="year">
-              {props.years.map((y) => (
-                <option value={String(y)} selected={y === props.year}>
-                  {y}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button class="btn shrink" type="submit">
-            切替
-          </button>
-        </form>
+        <YearNav year={props.year} years={props.years} href={(y) => `/admin?year=${y}`} />
         <a class="shrink small" href={`/${props.year}`}>
           公開ページ
         </a>
@@ -732,17 +726,9 @@ export function AdminChartPage(props: { year: number; years: number[]; articles:
         <a href={`/admin?year=${year}`}>← {year} 年の一覧</a>
       </p>
       <h1 class="admin-heading">{year} 年の日付ごとのグラフ</h1>
-      <form method="get" action="/admin/chart" class="row justify-start mb-16">
-        <input type="hidden" name="line" value={axes.line} />
-        <input type="hidden" name="bar" value={axes.bar} />
-        <label class="shrink">
-          <span class="sr">年を選ぶ</span>
-          <select name="year">
-            {props.years.map((y) => <option value={String(y)} selected={y === year}>{y}</option>)}
-          </select>
-        </label>
-        <button class="btn shrink" type="submit">切替</button>
-      </form>
+      <div class="mb-16">
+        <YearNav year={year} years={props.years} href={(y) => `/admin/chart?year=${y}&line=${axes.line}&bar=${axes.bar}`} />
+      </div>
       <DayChart year={year} articles={props.articles} axes={axes} />
     </>
   );
