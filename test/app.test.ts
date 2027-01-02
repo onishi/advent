@@ -894,8 +894,8 @@ describe("公開記事リスト", () => {
     await E.DB.prepare("UPDATE articles SET image_url = ? WHERE id = ?").bind("https://blog.example.com/ogp.png", id).run();
     const html = await (await req("/2026?view=list")).text();
     const list = html.match(/<ol class="cards"[^>]*>([\s\S]*?)<\/ol>/)?.[1] ?? "";
-    expect(list).toContain('href="/2026/3" aria-label="1記事目の詳細">1</a><div class="thumb empty"');
-    expect(list).toContain('href="/2026/17" aria-label="2記事目の詳細">2</a><div class="thumb"><img src="https://blog.example.com/ogp.png"');
+    expect(list).toContain('href="/2026/3" aria-label="1記事目の詳細">1</a><a class="thumb empty" href="/2026/3"');
+    expect(list).toContain('href="/2026/17" aria-label="2記事目の詳細">2</a><a class="thumb" href="/2026/17" tabindex="-1" aria-hidden="true"><img src="https://blog.example.com/ogp.png"');
     expect(list).not.toContain(">12/");
     expect(list).toContain('class="body"');
   });
