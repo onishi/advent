@@ -468,9 +468,20 @@ export async function listPublicArticlesOnSameOrdinal(db: D1Database, year: numb
 
 export async function publishedYears(db: D1Database, publicOnly = false): Promise<number[]> {
   const { results } = await db
-    .prepare(`SELECT DISTINCT calendar_year AS y FROM articles WHERE calendar_year IS NOT NULL AND url IS NOT NULL ${publicOnly ? "AND is_public = 1" : ""} ORDER BY y DESC`)
+    .prepare(`SELECT DISTINCT calendar_year AS y FROM articles WHERE calendar_year IS NOT NULL ${publicOnly ? "AND url IS NOT NULL AND is_public = 1" : ""} ORDER BY y DESC`)
     .all<{ y: number }>();
   return results.map((r) => r.y);
+}
+
+/** 管理画面で年を指定しないときの年。暦が変わっても、次の年を始めるまでは変わらない */
+export async function currentAdminYear(db: D1Database): Promise<number> {
+  const year = await db.prepare("SELECT MAX(year) AS y FROM started_years").first<number | null>("y");
+  if (year === null) throw new Error("No started year");
+  return year;
+}
+
+export async function startYear(db: D1Database, year: number): Promise<void> {
+  await db.prepare("INSERT INTO started_years (year, started_at) VALUES (?, ?) ON CONFLICT(year) DO NOTHING").bind(year, now()).run();
 }
 
 export async function listAllArticlesWithCount(db: D1Database, publicOnly = false): Promise<ArticleWithCount[]> {

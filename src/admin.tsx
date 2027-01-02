@@ -13,11 +13,13 @@ import {
   getDaySettings,
   insertArticle,
   listExportArticles,
+  currentAdminYear,
   listArticlesByYear,
   listDaySettings,
   saveDaySettings,
   listMetrics,
   publishedYears,
+  startYear,
   setArticleVisibility,
   addIdea,
   assignIdea,
@@ -94,6 +96,7 @@ const FLASH: Record<string, Flash> = {
   metadata: { kind: "info", message: "メタデータを再取得しました。" },
   metadata_failed: { kind: "error", message: "メタデータの取得に失敗しました。" },
   exists: { kind: "error", message: "その日付には既に記事が登録されています。上書きせず、既存記事の編集画面を開きました。" },
+  year_started: { kind: "info", message: "新しい年を始めました。年を指定しないときは、この年を表示します。" },
   title: { kind: "info", message: "タイトルを更新しました。" },
   bulk_metrics: { kind: "info", message: `公開から${METRIC_DAYS}日までの記事のブックマーク数を取得しました。` },
   bulk_partial: { kind: "error", message: "一部の記事でブックマーク数の取得に失敗しました。失敗した記事は既存の値を維持しています。" },
@@ -160,11 +163,21 @@ async function enrichMetadata(env: Env, articleId: number, url: string, overwrit
   }
 }
 
+function yearOr(q: string | undefined, fallback: number): number {
+  const year = Number(q);
+  return isValidYear(year) ? year : fallback;
+}
+
+/** 暦が先に進んでいるときだけ、次の年を始められる */
+function startableYear(currentYear: number, now: Date): number | null {
+  const next = currentYear + 1;
+  return isValidYear(next) && next <= toJst(now).year ? next : null;
+}
+
 admin.get("/", async (c) => {
   const now = new Date();
-  const thisYear = toJst(now).year;
-  const qYear = Number(c.req.query("year") ?? thisYear);
-  const year = isValidYear(qYear) ? qYear : thisYear;
+  const currentYear = await currentAdminYear(c.env.DB);
+  const year = yearOr(c.req.query("year"), currentYear);
   const [articles, cal, years, settings, ideas] = await Promise.all([
     listArticlesByYear(c.env.DB, year),
     getCalendar(c.env.DB, year),
@@ -172,7 +185,7 @@ admin.get("/", async (c) => {
     listDaySettings(c.env.DB, year),
     listIdeas(c.env.DB),
   ]);
-  const yearOptions = [...new Set([thisYear, year, ...years])].sort((a, b) => b - a);
+  const yearOptions = [...new Set([currentYear, year, ...years])].sort((a, b) => b - a);
   const todayDay = adventDayToday(now, year);
   const filled = new Set(settings.map((item) => item.day));
   const firstEmpty = [...Array(25).keys()].map((i) => i + 1).find((d) => !filled.has(d)) ?? 1;
@@ -183,6 +196,7 @@ admin.get("/", async (c) => {
     <AdminYearPage
       year={year}
       years={yearOptions}
+      startableYear={startableYear(currentYear, now)}
       articles={articles}
       settings={settings}
       ideas={ideas}
@@ -465,6 +479,17 @@ admin.post("/ideas/:id/delete", async (c) => {
   return c.redirect(ideasBack(body, "idea_deleted"), 303);
 });
 
+admin.post("/calendars/:year/start", async (c) => {
+  const year = Number(c.req.param("year"));
+  const currentYear = await currentAdminYear(c.env.DB);
+  // 二重に送信されても、同じ結果にする
+  if (year !== currentYear) {
+    if (year !== startableYear(currentYear, new Date())) return c.text("この年は始められません。", 400);
+    await startYear(c.env.DB, year);
+  }
+  return c.redirect("/admin?m=year_started", 303);
+});
+
 admin.post("/calendars/:year", async (c) => {
   const year = Number(c.req.param("year"));
   if (!isValidYear(year)) return c.text("不正な年です", 400);
@@ -525,8 +550,8 @@ admin.post("/calendars/:year/refresh-metrics", async (c) => {
 });
 
 admin.get("/bulk", async (c) => {
-  const year = Number(c.req.query("year") ?? toJst(new Date()).year);
-  return page(c, <AdminBulkPage year={isValidYear(year) ? year : toJst(new Date()).year} input="" results={null} />, "一括登録");
+  const year = yearOr(c.req.query("year"), await currentAdminYear(c.env.DB));
+  return page(c, <AdminBulkPage year={year} input="" results={null} />, "一括登録");
 });
 
 admin.post("/bulk", async (c) => {
@@ -534,7 +559,7 @@ admin.post("/bulk", async (c) => {
   const year = Number(body.year);
   const input = String(body.lines ?? "");
   if (!isValidYear(year)) {
-    return page(c, <AdminBulkPage year={toJst(new Date()).year} input={input} results={null} error="年が不正です。" />, "一括登録", 400);
+    return page(c, <AdminBulkPage year={await currentAdminYear(c.env.DB)} input={input} results={null} error="年が不正です。" />, "一括登録", 400);
   }
   const lines = parseBulkInput(input);
   if (lines.length === 0) {
@@ -607,17 +632,16 @@ admin.get("/export.json", async (c) => {
 });
 
 admin.get("/chart", async (c) => {
-  const thisYear = toJst(new Date()).year;
-  const qYear = Number(c.req.query("year") ?? thisYear);
-  const year = isValidYear(qYear) ? qYear : thisYear;
+  const currentYear = await currentAdminYear(c.env.DB);
+  const year = yearOr(c.req.query("year"), currentYear);
   const [articles, years] = await Promise.all([listArticlesByYear(c.env.DB, year), publishedYears(c.env.DB)]);
-  const yearOptions = [...new Set([thisYear, year, ...years])].sort((a, b) => b - a);
+  const yearOptions = [...new Set([currentYear, year, ...years])].sort((a, b) => b - a);
   const axes = dayChartAxes(c.req.query("line"), c.req.query("bar"));
   return page(c, <AdminChartPage year={year} years={yearOptions} articles={articles} axes={axes} />, "グラフ");
 });
 
 admin.get("/markdown", async (c) => {
-  const year = Number(c.req.query("year") ?? toJst(new Date()).year);
+  const year = Number(c.req.query("year") ?? (await currentAdminYear(c.env.DB)));
   if (!isValidYear(year)) return c.text("不正な年です", 400);
   if (c.req.query("format") === "hatena") {
     const hatena = articlesToHatena(await listArticlesByYear(c.env.DB, year));
