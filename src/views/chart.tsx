@@ -83,7 +83,7 @@ export function MetricChart({ history, ended, view }: {
   );
 }
 
-function niceCeil(v: number): number {
+export function niceCeil(v: number): number {
   const p = Math.pow(10, Math.floor(Math.log10(v)));
   // 中間目盛も整数になる上限を選ぶ。
   return [1, 2, 5, 10].map((m) => m * p).find((max) => max >= v && max % 2 === 0) ?? 10 * p;

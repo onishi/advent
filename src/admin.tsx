@@ -47,6 +47,7 @@ import { adventDayToday, isValidDay, isValidYear, toJst } from "./time";
 import { normalizeHttpUrl, parseHostList } from "./url";
 import {
   AdminBulkPage,
+  AdminChartPage,
   AdminDayPage,
   AdminEditPage,
   AdminIdeaEditPage,
@@ -58,6 +59,7 @@ import {
   type EditValues,
   type Flash,
 } from "./views/admin";
+import { dayChartAxes } from "./views/day-chart";
 import { Layout } from "./views/layout";
 
 type AppEnv = { Bindings: Env; Variables: { adminEmail: string } };
@@ -602,6 +604,16 @@ admin.get("/export.json", async (c) => {
     "Content-Type": "application/json; charset=utf-8",
     "Content-Disposition": `attachment; filename="advent-${year ?? "all"}.json"`,
   });
+});
+
+admin.get("/chart", async (c) => {
+  const thisYear = toJst(new Date()).year;
+  const qYear = Number(c.req.query("year") ?? thisYear);
+  const year = isValidYear(qYear) ? qYear : thisYear;
+  const [articles, years] = await Promise.all([listArticlesByYear(c.env.DB, year), publishedYears(c.env.DB)]);
+  const yearOptions = [...new Set([thisYear, year, ...years])].sort((a, b) => b - a);
+  const axes = dayChartAxes(c.req.query("line"), c.req.query("bar"));
+  return page(c, <AdminChartPage year={year} years={yearOptions} articles={articles} axes={axes} />, "グラフ");
 });
 
 admin.get("/markdown", async (c) => {
