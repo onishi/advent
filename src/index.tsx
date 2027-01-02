@@ -139,9 +139,11 @@ app.get("/:year{[0-9]{4}}/:day{[0-9]{1,2}}", async (c) => {
   const article = articles[index] ?? null;
   const ordinal = article ? index + 1 : null;
   const sameOrdinalArticles = ordinal === null ? [] : await listPublicArticlesOnSameOrdinal(db, year, ordinal);
+  const [allBookmark, allStar] = article
+    ? await Promise.all([getMetricHistory(db, article.id), getMetricHistory(db, article.id, "star")])
+    : [[], []];
   const [bookmark, star] = article
-    ? (await Promise.all([getMetricHistory(db, article.id), getMetricHistory(db, article.id, "star")]))
-      .map((history) => metricPeriodHistory(article, history))
+    ? [metricPeriodHistory(article, allBookmark), metricPeriodHistory(article, allStar)]
     : [[], []];
   const metricsEnded = article !== null && metricPeriodEnded(article, new Date());
   const chart = c.req.query("chart");
@@ -163,7 +165,7 @@ app.get("/:year{[0-9]{4}}/:day{[0-9]{1,2}}", async (c) => {
         image: article?.image_url ?? null,
       }}
     >
-      <ArticlePage year={year} ordinal={ordinal} article={article} history={{ bookmark, star }} metricsEnded={metricsEnded} chartView={chartView} sameOrdinalArticles={sameOrdinalArticles} prev={prev} next={next} />
+      <ArticlePage year={year} ordinal={ordinal} article={article} history={{ bookmark, star }} oldest={{ bookmark: allBookmark[0], star: allStar[0] }} metricsEnded={metricsEnded} chartView={chartView} sameOrdinalArticles={sameOrdinalArticles} prev={prev} next={next} />
     </Layout>,
     article ? 200 : 404,
   );

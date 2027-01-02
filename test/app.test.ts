@@ -697,13 +697,28 @@ describe("定期計測", () => {
     expect(chart).toContain("時点で12件");
     expect(chart).not.toContain("777");
     expect(chart).not.toContain('<g class="star">');
-    expect(chart).toContain("公開から30日までのスターの取得履歴はありません。");
+    // 期間内の記録がないスターだけ、いちばん古い記録を取得日と一緒に出す
+    expect(chart).toMatch(/スター：<b>888件<\/b>（\d{4}\/\d{1,2}\/\d{1,2} 時点）/);
+    expect(chart).toContain("スターは、公開から30日までの記録がないため、いちばん古い記録を表示しています。");
+    expect(chart).not.toContain("ブックマーク：<b>");
+    expect(await (await req("/2025/3?chart=bookmark")).text()).not.toContain("いちばん古い記録");
+    expect((await getMetricHistory(E.DB, id)).map((h) => h.value)).toEqual([11, 12, 777]);
+    expect((await getMetricHistory(E.DB, id, "star")).map((h) => h.value)).toEqual([888]);
+
+    // どちらも期間内の記録がなければ、新しい値ではなくいちばん古い値を出す
+    await E.DB.prepare("DELETE FROM article_metrics WHERE article_id = ? AND value IN (11, 12)").bind(id).run();
+    await recordMetric(E.DB, { articleId: id, type: "bookmark", value: 999, observedAt: new Date().toISOString(), slot: "d:newest" });
+    const none = await (await req("/2025/3")).text();
+    expect(none).toContain("ブックマーク：<b>777件</b>");
+    expect(none).not.toContain("ブックマーク：<b>999件</b>");
+    expect(none).toContain("ブックマークとスターは、公開から30日までの記録がないため");
+    expect(none).not.toContain('<svg class="chart"');
+    await E.DB.prepare("DELETE FROM article_metrics WHERE article_id = ?").bind(id).run();
+    expect(await (await req("/2025/3")).text()).toContain("公開から30日までのブックマークの取得履歴はありません。");
 
     const edit = await (await req(`/admin/articles/${id}`)).text();
     expect(edit).toContain("公開から30日を過ぎたため、ブックマーク数とスター数は取得しません。");
     expect(edit).not.toContain("ブックマーク数を今すぐ取得");
-    expect((await getMetricHistory(E.DB, id)).map((h) => h.value)).toEqual([11, 12, 777]);
-    expect((await getMetricHistory(E.DB, id, "star")).map((h) => h.value)).toEqual([888]);
   });
 
   it("30日を過ぎた記事の URL を別の記事に替えると、前の公開日時を使わずに計測する", async () => {
