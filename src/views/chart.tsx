@@ -1,4 +1,5 @@
 import type { MetricPoint } from "../db";
+import { METRIC_DAYS } from "../metrics";
 import { toJst } from "../time";
 
 export type ChartView = "both" | "bookmark" | "star";
@@ -8,8 +9,10 @@ const SERIES = [
   { key: "star", name: "スター", side: "右軸" },
 ] as const;
 
-export function MetricChart({ history, view }: {
+export function MetricChart({ history, ended, view }: {
   history: Record<"bookmark" | "star", MetricPoint[]>;
+  /** 取得する期間が終わった記事か */
+  ended: boolean;
   view: ChartView;
 }) {
   const selected = SERIES.filter(({ key }) => view === "both" || view === key);
@@ -28,7 +31,7 @@ export function MetricChart({ history, view }: {
 
   return (
     <section id="metric-chart">
-      <h2 class="mt-24">ブックマーク数とスター数の推移</h2>
+      <h2 class="mt-24">ブックマーク数とスター数の推移（公開から{METRIC_DAYS}日まで）</h2>
       <nav class="view-switch" aria-label="グラフに表示する項目">
         <a href="?chart=both#metric-chart" aria-current={view === "both" ? "true" : undefined}>両方</a>
         {SERIES.map(({ key, name }) => (
@@ -74,7 +77,7 @@ export function MetricChart({ history, view }: {
         </>
       )}
       {selected.filter(({ key }) => history[key].length === 0).map(({ name }) => (
-        <p class="muted small">{name}の取得履歴はまだありません。</p>
+        <p class="muted small">{ended ? `公開から${METRIC_DAYS}日までの${name}の取得履歴はありません。` : `${name}の取得履歴はまだありません。`}</p>
       ))}
     </section>
   );

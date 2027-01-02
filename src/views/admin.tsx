@@ -1,4 +1,5 @@
 import type { ArticleWithCount, DaySettings, Idea } from "../db";
+import { METRIC_DAYS } from "../metrics";
 import { formatJst } from "../time";
 import { DAYS, displayTitle } from "./public";
 
@@ -84,7 +85,7 @@ export function AdminYearPage(props: {
       <div class="row justify-start mb-16 items-center">
         <form method="post" action={`/admin/calendars/${props.year}/refresh-metrics`} class="shrink">
           <button class="btn" type="submit">
-            全記事のブックマーク数を一括取得
+            ブックマーク数を一括取得（{METRIC_DAYS}日以内）
           </button>
         </form>
         <a class="btn shrink" href={`/admin/bulk?year=${props.year}`}>
@@ -477,6 +478,7 @@ export function AdminEditPage(props: {
   settings: DaySettings | null;
   memo: string | null;
   metricCount: number;
+  metricsEnded: boolean;
   needsHistoryChoice?: boolean;
   flash?: Flash | null;
 }) {
@@ -529,7 +531,7 @@ export function AdminEditPage(props: {
             <fieldset class="flash error">
               <legend>URL が変わります。既存の反響履歴（{props.metricCount} 件）をどうしますか？</legend>
               <label class="option-label">
-                <input type="radio" name="history" value="reset" required /> 別の記事なので履歴を削除して計測し直す
+                <input type="radio" name="history" value="reset" required /> 別の記事なので履歴を削除して計測し直す（公開から{METRIC_DAYS}日まで）
               </label>
               <label class="option-label">
                 <input type="radio" name="history" value="keep" /> 同じ記事の URL 修正なので履歴を残す
@@ -598,13 +600,17 @@ export function AdminEditPage(props: {
           <dt>ブログ公開日時</dt>
           <dd>{formatJst(a.published_at)}</dd>
         </dl>
-        <div class="row justify-start">
-          <form method="post" action={`/admin/articles/${a.id}/refresh-metrics`} class="shrink">
-            <button class="btn" type="submit">
-              ブックマーク数を今すぐ取得
-            </button>
-          </form>
-        </div>
+        {props.metricsEnded ? (
+          <p class="small muted">公開から{METRIC_DAYS}日を過ぎたため、ブックマーク数とスター数は取得しません。</p>
+        ) : (
+          <div class="row justify-start">
+            <form method="post" action={`/admin/articles/${a.id}/refresh-metrics`} class="shrink">
+              <button class="btn" type="submit">
+                ブックマーク数を今すぐ取得
+              </button>
+            </form>
+          </div>
+        )}
       </section>
 
       <section class="panel" id="delete-article">
@@ -674,7 +680,7 @@ export function AdminBulkPage(props: { year: number; input: string; results: Bul
               </tbody>
             </table>
           </div>
-          {okCount > 0 && <p class="small muted">ブックマーク数はまとめて取得しています。少し待ってから一覧を確認してください。</p>}
+          {okCount > 0 && <p class="small muted">公開から{METRIC_DAYS}日までの記事のブックマーク数をまとめて取得しています。少し待ってから一覧を確認してください。</p>}
         </section>
       )}
       <section class="panel">

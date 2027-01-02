@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { chunkUrls, fetchBookmarkCounts } from "../src/hatena";
 import { extractMetadata, fetchMetadata } from "../src/metadata";
-import { slotFor } from "../src/metrics";
+import { metricPeriodEnded, metricPeriodHistory, slotFor } from "../src/metrics";
 import { adventDayToday, dailySlot, dayState, formatJst, hourlySlot, toJst } from "../src/time";
 import { hatenaEntryUrl, isSafeFetchTarget, normalizeHttpUrl } from "../src/url";
 import { safeFetchText } from "../src/fetcher";
@@ -46,6 +46,27 @@ describe("time (JST)", () => {
     expect(slot(167)).toMatch(/^h6:/);
     expect(slot(168)).toBe("d:2026-12-08");
     expect(slotFor({ ...article, published_at: null }, at(168))).toMatch(/^h:/);
+  });
+  it("公開から720時間ちょうどで取得期間が終わり、それより後の記録は推移から外す", () => {
+    const published = "2026-12-01T00:10:00.000Z";
+    const article = { published_at: published, created_at: "2026-10-01T00:00:00Z", calendar_year: 2026, calendar_day: 1 };
+    const at = (ms: number) => new Date(Date.parse(published) + ms);
+    const end = 720 * 3_600_000;
+    expect(metricPeriodEnded(article, at(-1))).toBe(false);
+    expect(metricPeriodEnded(article, at(end - 1))).toBe(false);
+    expect(metricPeriodEnded(article, at(end))).toBe(true);
+    const history = [0, end - 1, end, end * 2].map((ms, value) => ({ value, observed_at: at(ms).toISOString() }));
+    expect(metricPeriodHistory(article, history).map((p) => p.value)).toEqual([0, 1]);
+  });
+  it("公開日時が不明なら、登録日時とカレンダーの日付（JST）の遅いほうから30日を数える", () => {
+    const day10 = { published_at: null, calendar_year: 2026, calendar_day: 10 };
+    // 10月からネタ帳にあった項目は、12月10日 0時（JST）から数える
+    const early = { ...day10, created_at: "2026-10-01T00:00:00Z" };
+    expect(metricPeriodEnded(early, new Date("2027-01-08T14:59:59Z"))).toBe(false);
+    expect(metricPeriodEnded(early, new Date("2027-01-08T15:00:00Z"))).toBe(true);
+    const late = { ...day10, created_at: "2026-12-20T00:00:00Z" };
+    expect(metricPeriodEnded(late, new Date("2027-01-18T23:59:59Z"))).toBe(false);
+    expect(metricPeriodEnded(late, new Date("2027-01-19T00:00:00Z"))).toBe(true);
   });
 });
 

@@ -12,7 +12,7 @@ import {
   publishedYears,
   type Env,
 } from "./db";
-import { collectScheduled } from "./metrics";
+import { collectScheduled, metricPeriodEnded, metricPeriodHistory } from "./metrics";
 import { isValidDay, isValidYear, toJst } from "./time";
 import { Layout, SERVICE_NAME } from "./views/layout";
 import { ArchivePage, ArticlePage, CalendarPage, displayTitle, RankingPage, summarize } from "./views/public";
@@ -140,8 +140,10 @@ app.get("/:year{[0-9]{4}}/:day{[0-9]{1,2}}", async (c) => {
   const ordinal = article ? index + 1 : null;
   const sameOrdinalArticles = ordinal === null ? [] : await listPublicArticlesOnSameOrdinal(db, year, ordinal);
   const [bookmark, star] = article
-    ? await Promise.all([getMetricHistory(db, article.id), getMetricHistory(db, article.id, "star")])
+    ? (await Promise.all([getMetricHistory(db, article.id), getMetricHistory(db, article.id, "star")]))
+      .map((history) => metricPeriodHistory(article, history))
     : [[], []];
+  const metricsEnded = article !== null && metricPeriodEnded(article, new Date());
   const chart = c.req.query("chart");
   const chartView = chart === "bookmark" || chart === "star" ? chart : "both";
   const prevIndex = articles.filter((a) => a.calendar_day < day).length - 1;
@@ -161,7 +163,7 @@ app.get("/:year{[0-9]{4}}/:day{[0-9]{1,2}}", async (c) => {
         image: article?.image_url ?? null,
       }}
     >
-      <ArticlePage year={year} ordinal={ordinal} article={article} history={{ bookmark, star }} chartView={chartView} sameOrdinalArticles={sameOrdinalArticles} prev={prev} next={next} />
+      <ArticlePage year={year} ordinal={ordinal} article={article} history={{ bookmark, star }} metricsEnded={metricsEnded} chartView={chartView} sameOrdinalArticles={sameOrdinalArticles} prev={prev} next={next} />
     </Layout>,
     article ? 200 : 404,
   );

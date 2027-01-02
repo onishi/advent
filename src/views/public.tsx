@@ -390,6 +390,7 @@ export function ArticlePage(props: {
   ordinal: number | null;
   article: ArticleWithCount | null;
   history: Record<"bookmark" | "star", MetricPoint[]>;
+  metricsEnded: boolean;
   chartView: ChartView;
   sameOrdinalArticles: SameOrdinalArticle[];
   prev: (ArticleWithCount & { ordinal: number }) | null;
@@ -448,7 +449,7 @@ export function ArticlePage(props: {
                 </>
               )}
             </dl>
-            <MetricChart history={props.history} view={props.chartView} />
+            <MetricChart history={props.history} ended={props.metricsEnded} view={props.chartView} />
           </div>
         </article>
       )}
