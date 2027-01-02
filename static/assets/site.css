@@ -138,6 +138,23 @@ h2{font-size:20px;margin:40px 0 12px}
 .chart .bookmark text,.chart-legend .bookmark{fill:var(--accent);color:var(--accent)}
 .chart .star text,.chart-legend .star{fill:var(--chart-star,var(--link));color:var(--chart-star,var(--link))}
 .chart-legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0;padding:0;list-style:none;font-size:14px}
+/* 管理画面の日付ごとのグラフ。色は数ごとに決め、棒と折れ線を入れ替えても変えない */
+.admin-theme{--day-characters:#1d5c8f;--day-bookmark:#b8860b;--day-star:#9b2c2c}
+@media (prefers-color-scheme: dark){.admin-theme{--day-characters:#4a90d9;--day-bookmark:#c9920e;--day-star:#d4546a}}
+#day-chart .characters{--series:var(--day-characters)}
+#day-chart .bookmark{--series:var(--day-bookmark)}
+#day-chart .star{--series:var(--day-star)}
+.day-chart{min-width:640px}
+.day-chart .bar{fill:var(--series)}
+.chart.day-chart .line{stroke:var(--series);stroke-dasharray:none;stroke-linejoin:round}
+.chart.day-chart .pt{fill:var(--series);stroke:var(--surface);stroke-width:2}
+.day-chart .average{stroke:var(--series);stroke-width:1.5;stroke-dasharray:6 4}
+.day-chart .hit{fill:transparent}
+.day-chart .hit:hover{fill:var(--text);fill-opacity:.06}
+.chart-legend.day-chart-legend li{display:flex;align-items:center;gap:6px;color:var(--text)}
+.day-chart-legend li::before{content:"";width:18px;height:0;border-top:3px solid var(--series)}
+.day-chart-legend .key-bar::before{width:12px;height:12px;border:0;border-radius:2px;background:var(--series)}
+.day-chart-legend .key-average::before{border-top:2px dashed var(--series)}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
 th{color:var(--muted);font-weight:600;white-space:nowrap}

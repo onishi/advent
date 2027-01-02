@@ -22,6 +22,7 @@
 | `/archive` | 過去のカレンダー一覧 |
 | `/ranking` | 歴代ランキングと年別集計（合計・平均・中央値） |
 | `/admin` | 管理画面（Cloudflare Access で保護） |
+| `/admin/chart` | 日付ごとの文字数・ブックマーク数・スター数から2つを選ぶグラフ |
 
 ## ディレクトリ
 
@@ -208,6 +209,8 @@ npx wrangler d1 time-travel info advent
 - **エクスポート**: `/admin/export.csv?year=YYYY`（Excel 向け BOM 付き、数式インジェクション対策済み）、`/admin/export.json?year=YYYY`（観測履歴を含む）、`/admin/export.csv` と `/admin/export.json`（全年）。日付のない記事は全年の CSV・JSON に年と日を空欄または `null` として含める
 - **まとめ Markdown**: `/admin/markdown?year=YYYY`（`&counts=1` でブックマーク数付き）。年別 CSV・JSON と同じく、指定年の日付がある記事を対象とする
 - **まとめ はてな記法**: `/admin/markdown?year=YYYY&format=hatena`。同じ記事を `+ [URL:title=題:bookmark:star]` の形で1行ずつ並べる。記事がない日は行を作らない。題の `[` `]` `<` `>` は記法が壊れないように全角へ替える
+
+- **日付ごとのグラフ**: `/admin/chart?year=YYYY`。文字数・ブックマーク数・スター数から2つを選び、折れ線（左軸）と棒（右軸）で比べる。`line` と `bar` に `characters`・`bookmark`・`star` を指定する。平均の線は折れ線の数の平均。値は一覧と同じ保存済みのもので、記事のない日と未取得の日は 0 とせずに空ける
 
 ## 次段階（未実装）
 

@@ -1,6 +1,7 @@
 import type { ArticleWithCount, DaySettings, Idea } from "../db";
 import { METRIC_DAYS } from "../metrics";
 import { formatJst } from "../time";
+import { DayChart, type DayChartAxes } from "./day-chart";
 import { DAYS, displayTitle } from "./public";
 
 function decemberDay(year: number, day: number): string {
@@ -96,6 +97,9 @@ export function AdminYearPage(props: {
         </a>
         <a class="btn shrink" href={`/admin/markdown?year=${props.year}&format=hatena`}>
           まとめ はてな記法
+        </a>
+        <a class="btn shrink" href={`/admin/chart?year=${props.year}`}>
+          グラフ
         </a>
         <span class="shrink small">
           エクスポート: <a href={`/admin/export.csv?year=${props.year}`}>CSV</a> /{" "}
@@ -705,6 +709,30 @@ export function AdminBulkPage(props: { year: number; input: string; results: Bul
           </div>
         </form>
       </section>
+    </>
+  );
+}
+
+export function AdminChartPage(props: { year: number; years: number[]; articles: ArticleWithCount[]; axes: DayChartAxes }) {
+  const { year, axes } = props;
+  return (
+    <>
+      <p class="small">
+        <a href={`/admin?year=${year}`}>← {year} 年の一覧</a>
+      </p>
+      <h1 class="admin-heading">{year} 年の日付ごとのグラフ</h1>
+      <form method="get" action="/admin/chart" class="row justify-start mb-16">
+        <input type="hidden" name="line" value={axes.line} />
+        <input type="hidden" name="bar" value={axes.bar} />
+        <label class="shrink">
+          <span class="sr">年を選ぶ</span>
+          <select name="year">
+            {props.years.map((y) => <option value={String(y)} selected={y === year}>{y}</option>)}
+          </select>
+        </label>
+        <button class="btn shrink" type="submit">切替</button>
+      </form>
+      <DayChart year={year} articles={props.articles} axes={axes} />
     </>
   );
 }
