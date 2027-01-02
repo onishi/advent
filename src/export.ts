@@ -115,3 +115,18 @@ export function articlesToMarkdown(
   }
   return `${lines.join("\n")}\n`;
 }
+
+/** はてな記法のリンクを途中で終わらせる文字を、見た目の近い全角に替える */
+function hatenaText(s: string): string {
+  const wide: Record<string, string> = { "[": "［", "]": "］", "<": "＜", ">": "＞" };
+  return s.replace(/[[\]<>]/g, (ch) => wide[ch]).replace(/\s+/g, " ");
+}
+
+function hatenaUrl(u: string): string {
+  return u.replace(/[[\]\s<>]/g, (ch) => encodeURIComponent(ch));
+}
+
+/** まとめ記事に貼る、はてな記法の番号付きリスト。記事がない日は行を作らない */
+export function articlesToHatena(articles: ArticleWithCount[]): string {
+  return articles.map((a) => `+ [${hatenaUrl(a.url)}:title=${hatenaText(displayTitle(a))}:bookmark:star]\n`).join("");
+}

@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseBulkInput } from "../src/bulk";
 import { getArticleByDay, getMetricHistory, insertArticle, listArticlesByYear, recordMetric, type Env } from "../src/db";
-import { articlesToCsv, articlesToMarkdown } from "../src/export";
+import { articlesToCsv, articlesToHatena, articlesToMarkdown } from "../src/export";
 import { app } from "../src/index";
 import { countStats, rankArticles } from "../src/stats";
 
@@ -93,6 +93,31 @@ describe("エクスポート", () => {
     expect(md).toContain("- 12/1 [\\[a\\] \\*b\\*](https://e.example/) (3 users)");
     expect(md).toContain("- 12/25 —");
     expect(md.split("\n").filter((l) => l.startsWith("- 12/")).length).toBe(25);
+  });
+  it("はてな記法は記事ごとに1行で、題の括弧で記法が切れない", () => {
+    expect(articlesToHatena([])).toBe("");
+    expect(articlesToHatena([
+      art({ url: "https://e.example/1", title: "「きのこ」に参加し、話してきました - 大西ブログ" }),
+      art({ calendar_day: 3, url: "https://e.example/a[1]", title: "[告知] YAPC::Fukuoka <b>\n2025" }),
+    ])).toBe(
+      "+ [https://e.example/1:title=「きのこ」に参加し、話してきました - 大西ブログ:bookmark:star]\n" +
+      "+ [https://e.example/a%5B1%5D:title=［告知］ YAPC::Fukuoka ＜b＞ 2025:bookmark:star]\n",
+    );
+  });
+  it("まとめ画面で Markdown とはてな記法を切り替えられる", async () => {
+    await insertArticle(E.DB, { year: 2025, day: 2, url: "https://e.example/2" });
+    await E.DB.prepare("UPDATE articles SET title = '二日目'").run();
+    await insertArticle(E.DB, { year: 2024, day: 2, url: "https://e.example/old" });
+    const hatenaPath = "/admin/markdown?year=2025&format=hatena";
+    expect(await (await req("/admin?year=2025")).text()).toContain(hatenaPath.replace("&", "&amp;"));
+    const html = await (await req(hatenaPath)).text();
+    expect(html).toContain("+ [https://e.example/2:title=二日目:bookmark:star]");
+    expect(html).not.toContain("https://e.example/old");
+    expect(html).toContain('href="/admin/markdown?year=2025"');
+    const md = await (await req("/admin/markdown?year=2025")).text();
+    expect(md).toContain("- 12/2 [二日目](https://e.example/2)");
+    expect(md).toContain(hatenaPath.replace("&", "&amp;"));
+    expect((await req(hatenaPath, {}, "https://advent.example")).status).toBe(403);
   });
   it("エクスポートは管理者のみ", async () => {
     expect((await req("/admin/export.json", {}, "https://advent.example")).status).toBe(403);

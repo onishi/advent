@@ -42,7 +42,7 @@ import {
 import { fetchMetadata } from "./metadata";
 import { measureArticles, measureNow } from "./metrics";
 import { parseBulkInput } from "./bulk";
-import { articlesToCsv, articlesToMarkdown, exportJson } from "./export";
+import { articlesToCsv, articlesToHatena, articlesToMarkdown, exportJson } from "./export";
 import { adventDayToday, isValidDay, isValidYear, toJst } from "./time";
 import { normalizeHttpUrl, parseHostList } from "./url";
 import {
@@ -50,6 +50,7 @@ import {
   AdminDayPage,
   AdminEditPage,
   AdminIdeaEditPage,
+  AdminHatenaPage,
   AdminMarkdownPage,
   AdminYearPage,
   valuesFromArticle,
@@ -605,6 +606,10 @@ admin.get("/export.json", async (c) => {
 admin.get("/markdown", async (c) => {
   const year = Number(c.req.query("year") ?? toJst(new Date()).year);
   if (!isValidYear(year)) return c.text("不正な年です", 400);
+  if (c.req.query("format") === "hatena") {
+    const hatena = articlesToHatena(await listArticlesByYear(c.env.DB, year));
+    return page(c, <AdminHatenaPage year={year} hatena={hatena} />, "はてな記法");
+  }
   const withCounts = c.req.query("counts") === "1";
   const [articles, cal] = await Promise.all([listArticlesByYear(c.env.DB, year), getCalendar(c.env.DB, year)]);
   const md = articlesToMarkdown(year, cal?.title ?? null, articles, {
