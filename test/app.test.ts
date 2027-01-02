@@ -630,17 +630,27 @@ describe("定期計測", () => {
     const old = await insertArticle(E.DB, { year: 2025, day: 1, url: "https://blog.example.com/old" });
     await E.DB.prepare("UPDATE articles SET published_at = ? WHERE id = ?").bind("2025-12-01T00:00:00Z", old).run();
 
-    const f1 = mockFetch({ "https://blog.example.com/k": 10, "https://blog.example.com/old": 50 });
+    const week = await insertArticle(E.DB, { year: 2026, day: 2, url: "https://blog.example.com/week" });
+    await E.DB.prepare("UPDATE articles SET published_at = ? WHERE id = ?").bind("2026-11-20T00:00:00Z", week).run();
+    // 30日を過ぎる前に取った値は残っている
+    await recordMetric(E.DB, { articleId: old, type: "bookmark", value: 50, observedAt: "2025-12-20T00:00:00Z", slot: "d:2025-12-20" });
+
+    const f1 = mockFetch({ "https://blog.example.com/k": 10, "https://blog.example.com/week": 20, "https://blog.example.com/old": 99 });
     expect(await collectScheduled(E.DB, now)).toMatchObject({ due: 2, saved: 2, failed: 0 });
     expect(f1).toHaveBeenCalledTimes(2); // 各 API に 2 URL ずつまとめる
+    expect(f1.mock.calls.some(([url]) => String(url).includes("old"))).toBe(false);
     expect((await getArticleByDay(E.DB, 2026, 1))?.star_count).toBe(4);
-    expect((await getArticleByDay(E.DB, 2025, 1))?.star_count).toBe(0);
+    expect((await getArticleByDay(E.DB, 2026, 2))?.star_count).toBe(0);
+    // 30日を過ぎた記事は取得せず、失敗にもしない
+    expect(await getArticleByDay(E.DB, 2025, 1)).toMatchObject({
+      bookmark_count: 50, star_count: null, metrics_attempted_at: null, metrics_error: null,
+    });
     // 同じ時間枠の再実行では何もしない
     expect(await collectScheduled(E.DB, new Date("2026-12-03T00:40:00Z"))).toMatchObject({ due: 0 });
 
     expect(f1).toHaveBeenCalledTimes(2);
 
-    // 次の時間枠: 新しい記事（毎時）だけが対象。過去年は日次なので対象外
+    // 次の時間枠: 新しい記事（毎時）だけが対象。7日を過ぎた記事は日次なので対象外
     vi.restoreAllMocks();
     mockFetch("fail");
     const r = await collectScheduled(E.DB, new Date("2026-12-03T01:17:00Z"));
@@ -652,6 +662,7 @@ describe("定期計測", () => {
     mockFetch({ "https://blog.example.com/k": 8 });
     await collectScheduled(E.DB, new Date("2026-12-03T02:17:00Z"));
     expect((await getMetricHistory(E.DB, id)).map((h) => h.value)).toEqual([10, 8]);
+    expect((await getMetricHistory(E.DB, week)).map((h) => h.value)).toEqual([20]);
     expect((await getMetricHistory(E.DB, old)).map((h) => h.value)).toEqual([50]);
   });
 
@@ -660,6 +671,49 @@ describe("定期計測", () => {
     const m = { articleId: id, type: "bookmark", value: 1, observedAt: new Date().toISOString(), slot: "h:x" };
     expect(await recordMetric(E.DB, m)).toBe(true);
     expect(await recordMetric(E.DB, { ...m, value: 2 })).toBe(false);
+  });
+
+  it("30日を過ぎた記事は手動・一括でも取得せず、推移だけを隠して記録と今の数は残す", async () => {
+    const now = Date.now();
+    const ago = (days: number) => new Date(now - days * 86_400_000).toISOString();
+    const id = await insertArticle(E.DB, { year: 2025, day: 3, url: "https://blog.example.com/ended" });
+    await E.DB.prepare("UPDATE articles SET published_at = ?, is_public = 1 WHERE id = ?").bind(ago(40), id).run();
+    await recordMetric(E.DB, { articleId: id, type: "bookmark", value: 11, observedAt: ago(39), slot: "d:a" });
+    await recordMetric(E.DB, { articleId: id, type: "bookmark", value: 12, observedAt: ago(11), slot: "d:b" });
+    await recordMetric(E.DB, { articleId: id, type: "bookmark", value: 777, observedAt: ago(5), slot: "d:c" });
+    await recordMetric(E.DB, { articleId: id, type: "star", value: 888, observedAt: ago(5), slot: "d:c" });
+
+    const f = mockFetch({ "https://blog.example.com/ended": 999 });
+    const manual = await post(`/admin/articles/${id}/refresh-metrics`, {});
+    expect(manual.headers.get("Location")).toBe(`/admin/articles/${id}?m=metrics_ended`);
+    const bulk = await post("/admin/calendars/2025/refresh-metrics", {});
+    expect(bulk.headers.get("Location")).toBe("/admin?year=2025&m=bulk_none");
+    expect(await collectScheduled(E.DB, new Date())).toMatchObject({ due: 0, saved: 0, failed: 0 });
+    expect(f).not.toHaveBeenCalled();
+
+    const page = await (await req("/2025/3")).text();
+    expect(page).toContain("<b>777 users</b>"); // 今の数は最後に取った値のまま
+    const chart = page.slice(page.indexOf('id="metric-chart"'), page.indexOf("</section>", page.indexOf('id="metric-chart"')));
+    expect(chart).toContain("時点で12件");
+    expect(chart).not.toContain("777");
+    expect(chart).not.toContain('<g class="star">');
+    expect(chart).toContain("公開から30日までのスターの取得履歴はありません。");
+
+    const edit = await (await req(`/admin/articles/${id}`)).text();
+    expect(edit).toContain("公開から30日を過ぎたため、ブックマーク数とスター数は取得しません。");
+    expect(edit).not.toContain("ブックマーク数を今すぐ取得");
+    expect((await getMetricHistory(E.DB, id)).map((h) => h.value)).toEqual([11, 12, 777]);
+    expect((await getMetricHistory(E.DB, id, "star")).map((h) => h.value)).toEqual([888]);
+  });
+
+  it("30日を過ぎた記事の URL を別の記事に替えると、前の公開日時を使わずに計測する", async () => {
+    const id = await insertArticle(E.DB, { year: new Date().getUTCFullYear(), day: 3, url: "https://blog.example.com/before" });
+    await E.DB.prepare("UPDATE articles SET published_at = ? WHERE id = ?").bind("2020-12-03T00:00:00Z", id).run();
+    await recordMetric(E.DB, { articleId: id, type: "bookmark", value: 11, observedAt: "2020-12-04T00:00:00Z", slot: "d:a" });
+    mockFetch({ "https://blog.example.com/after": 6 });
+    const values = { year: String(new Date().getUTCFullYear()), day: "3", url: "https://blog.example.com/after" };
+    await post(`/admin/articles/${id}`, { ...values, history: "reset" });
+    expect((await getMetricHistory(E.DB, id)).map((h) => h.value)).toEqual([6]);
   });
 
   it("measureArticles: 空なら外部通信しない", async () => {

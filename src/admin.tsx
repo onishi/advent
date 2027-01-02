@@ -40,7 +40,7 @@ import {
   type Env,
 } from "./db";
 import { fetchMetadata } from "./metadata";
-import { measureArticles, measureNow } from "./metrics";
+import { measureArticles, measureNow, METRIC_DAYS, metricPeriodEnded } from "./metrics";
 import { parseBulkInput } from "./bulk";
 import { articlesToCsv, articlesToHatena, articlesToMarkdown, exportJson } from "./export";
 import { adventDayToday, isValidDay, isValidYear, toJst } from "./time";
@@ -86,15 +86,16 @@ const FLASH: Record<string, Flash> = {
   deleted: { kind: "info", message: "削除しました。" },
   metrics: { kind: "info", message: "ブックマーク数を取得しました。" },
   metrics_failed: { kind: "error", message: "ブックマーク数の取得に失敗しました。既存の値は維持しています。" },
+  metrics_ended: { kind: "error", message: `公開から${METRIC_DAYS}日を過ぎた記事のため、取得しませんでした。既存の値は維持しています。` },
   preview_count: { kind: "info", message: "プレビューの文字数を取得しました。" },
   preview_count_failed: { kind: "error", message: "プレビューの文字数を取得できませんでした。" },
   metadata: { kind: "info", message: "メタデータを再取得しました。" },
   metadata_failed: { kind: "error", message: "メタデータの取得に失敗しました。" },
   exists: { kind: "error", message: "その日付には既に記事が登録されています。上書きせず、既存記事の編集画面を開きました。" },
   title: { kind: "info", message: "タイトルを更新しました。" },
-  bulk_metrics: { kind: "info", message: "この年の全記事のブックマーク数を取得しました。" },
+  bulk_metrics: { kind: "info", message: `公開から${METRIC_DAYS}日までの記事のブックマーク数を取得しました。` },
   bulk_partial: { kind: "error", message: "一部の記事でブックマーク数の取得に失敗しました。失敗した記事は既存の値を維持しています。" },
-  bulk_none: { kind: "info", message: "この年には記事がありません。" },
+  bulk_none: { kind: "info", message: `この年には、公開から${METRIC_DAYS}日までの記事がありません。` },
   idea_added: { kind: "info", message: "ネタ帳に追加しました。" },
   memo_updated: { kind: "info", message: "メモを保存しました。" },
   idea_updated: { kind: "info", message: "ネタを更新しました。" },
@@ -509,7 +510,7 @@ admin.post("/articles", async (c) => {
   return c.redirect(`/admin?year=${year}&m=created`, 303);
 });
 
-/** その年の全記事のブックマーク数を一括取得（50 URL ごとに 1 リクエスト） */
+/** その年の、公開から30日までの記事のブックマーク数を一括取得（50 URL ごとに 1 リクエスト） */
 admin.post("/calendars/:year/refresh-metrics", async (c) => {
   const year = Number(c.req.param("year"));
   if (!isValidYear(year)) return c.text("不正な年です", 400);
@@ -644,6 +645,7 @@ admin.get("/articles/:id", async (c) => {
       settings={settings}
       memo={memo}
       metricCount={metricCount}
+      metricsEnded={metricPeriodEnded(a, new Date())}
       flash={flashFrom(c.req.query("m"))}
     />,
     displayTitleSafe(a),
@@ -688,6 +690,7 @@ admin.post("/articles/:id", async (c) => {
         settings={await getDaySettings(c.env.DB, a.calendar_year, a.calendar_day)}
         memo={await getAssignedMemo(c.env.DB, a.id)}
         metricCount={metricCount}
+        metricsEnded={metricPeriodEnded(a, new Date())}
         needsHistoryChoice={needsHistoryChoice}
         flash={{ kind: "error", message }}
       />,
@@ -743,6 +746,8 @@ admin.post("/articles/:id", async (c) => {
     // 反響取得用 URL が旧 URL のままなら新 URL に合わせる
     if (!metricsUrl || metricsUrl === a.metrics_url) patch.metrics_url = url;
     patch.canonical_url = null;
+    // 前の記事の公開日時が残ると、新しい記事を30日を過ぎたものとして扱ってしまう
+    if (history !== "keep") patch.published_at = null;
     if (history === "reset") {
       patch.metrics_error = null;
       patch.metrics_attempted_at = null;
@@ -783,7 +788,8 @@ admin.post("/articles/:id/refresh-metrics", async (c) => {
   const a = await loadArticle(c);
   if (!a) return c.notFound();
   const r = await measureNow(c.env.DB, a, new Date(), "manual");
-  return c.redirect(`/admin/articles/${a.id}?m=${r.failed ? "metrics_failed" : "metrics"}`, 303);
+  const m = r.due === 0 ? "metrics_ended" : r.failed ? "metrics_failed" : "metrics";
+  return c.redirect(`/admin/articles/${a.id}?m=${m}`, 303);
 });
 
 admin.post("/articles/:id/refresh-metadata", async (c) => {

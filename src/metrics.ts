@@ -4,12 +4,35 @@ import {
   recordMetric,
   updateArticle,
   type Article,
+  type MetricPoint,
 } from "./db";
 import type { FetchFn } from "./fetcher";
 import { fetchBookmarkCounts, fetchStarCounts } from "./hatena";
 import { dailySlot, hourlySlot } from "./time";
 
 const HOUR_MS = 60 * 60 * 1000;
+
+/** 反響を取得し、推移を表示する期間（公開からの日数） */
+export const METRIC_DAYS = 30;
+
+type Dated = Pick<Article, "published_at" | "created_at" | "calendar_year" | "calendar_day">;
+
+/**
+ * 公開から30日を過ぎたか。過ぎた記事は取得せず、過ぎてからの記録は推移に出さない。
+ * 公開日時が不明なら、登録日時とカレンダーの日付の遅いほうから数える
+ * （登録日時だけだと、早くからネタ帳にあった記事が公開前に30日を過ぎてしまう）。
+ */
+export function metricPeriodEnded(article: Dated, at: Date): boolean {
+  const start = article.published_at
+    ? Date.parse(article.published_at)
+    : Math.max(Date.parse(article.created_at), Date.UTC(article.calendar_year, 11, article.calendar_day) - 9 * HOUR_MS);
+  return at.getTime() - start >= METRIC_DAYS * 24 * HOUR_MS;
+}
+
+/** 推移に出す記録だけを残す。保存済みの記録は消さない */
+export function metricPeriodHistory(article: Dated, history: MetricPoint[]): MetricPoint[] {
+  return history.filter((p) => !metricPeriodEnded(article, new Date(p.observed_at)));
+}
 
 /** 公開日時が不明な場合は登録日時を基準にする。 */
 export function slotFor(article: Pick<Article, "published_at" | "created_at">, now: Date): string {
@@ -77,7 +100,9 @@ async function measureStars(db: D1Database, targets: Target[], now: Date, fetchF
   }
 }
 
-export async function measureArticles(db: D1Database, targets: Target[], now: Date, fetchFn?: FetchFn): Promise<CollectSummary> {
+/** 公開から30日を過ぎた記事は、手動や一括でも取得しない */
+export async function measureArticles(db: D1Database, all: Target[], now: Date, fetchFn?: FetchFn): Promise<CollectSummary> {
+  const targets = all.filter(({ article }) => !metricPeriodEnded(article, now));
   const [bookmarks] = await Promise.all([
     measureBookmarks(db, targets, now, fetchFn),
     measureStars(db, targets, now, fetchFn),
@@ -85,9 +110,9 @@ export async function measureArticles(db: D1Database, targets: Target[], now: Da
   return bookmarks;
 }
 
-/** 定期計測。登録済み記事の反響を測るだけで、記事の探索や登録はしない */
+/** 定期計測。公開から30日までの登録済み記事の反響を測るだけで、記事の探索や登録はしない */
 export async function collectScheduled(db: D1Database, now: Date, fetchFn?: FetchFn): Promise<CollectSummary> {
-  const articles = await listAllArticles(db);
+  const articles = (await listAllArticles(db)).filter((article) => !metricPeriodEnded(article, now));
   const withSlot = articles.map((article) => ({ article, slot: slotFor(article, now) }));
   const slots = [...new Set(withSlot.map((w) => w.slot))];
   const [bookmarkDone, starDone] = await Promise.all([
