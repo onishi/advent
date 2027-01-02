@@ -6,7 +6,7 @@ it("0004 までの項目と記事 ID、公開状態、反響履歴を移行す�
   const db = env.DB;
   const migrations = env.TEST_MIGRATIONS;
   // Recreate the pre-upgrade schema in this test's isolated database.
-  await db.exec("DROP TABLE IF EXISTS idea_memos; DROP TABLE day_swap_source; DROP TABLE article_metrics; DROP TABLE articles; DROP TABLE day_settings; DROP TABLE ideas; DROP TABLE calendars;");
+  await db.exec("DROP TABLE IF EXISTS started_years; DROP TABLE IF EXISTS idea_memos; DROP TABLE day_swap_source; DROP TABLE article_metrics; DROP TABLE articles; DROP TABLE day_settings; DROP TABLE ideas; DROP TABLE calendars;");
   await applyD1Migrations(db, migrations.slice(0, 4), "upgrade_migrations");
   await db.batch([
     db.prepare("INSERT INTO calendars (year, created_at, updated_at) VALUES (2026, 't', 't')"),
@@ -42,7 +42,7 @@ it("0004 までの項目と記事 ID、公開状態、反響履歴を移行す�
 it("0005 のプレビューを移し、項目と履歴、ID の採番を保持する", async () => {
   const db = env.DB;
   const migrations = env.TEST_MIGRATIONS;
-  await db.exec("DROP TABLE IF EXISTS idea_memos; DROP TABLE day_swap_source; DROP TABLE article_metrics; DROP TABLE articles; DROP TABLE day_settings; DROP TABLE ideas; DROP TABLE calendars;");
+  await db.exec("DROP TABLE IF EXISTS started_years; DROP TABLE IF EXISTS idea_memos; DROP TABLE day_swap_source; DROP TABLE article_metrics; DROP TABLE articles; DROP TABLE day_settings; DROP TABLE ideas; DROP TABLE calendars;");
   await applyD1Migrations(db, migrations.slice(0, 5), "preview_upgrade_migrations");
   await db.batch([
     db.prepare("INSERT INTO calendars (year, created_at, updated_at) VALUES (2026, 't', 't')"),
@@ -79,7 +79,7 @@ it("0005 のプレビューを移し、項目と履歴、ID の採番を保持�
 
 it("0007 からのメモ追加では既存のネタ・記事・観測履歴が変わらない", async () => {
   const db = env.DB;
-  await db.exec("DROP TABLE IF EXISTS idea_memos; DELETE FROM article_metrics; DELETE FROM articles; DELETE FROM calendars;");
+  await db.exec("DROP TABLE IF EXISTS started_years; DROP TABLE IF EXISTS idea_memos; DELETE FROM article_metrics; DELETE FROM articles; DELETE FROM calendars;");
   await db.batch([
     db.prepare("INSERT INTO calendars (year, created_at, updated_at) VALUES (2026, 't', 't')"),
     db.prepare(`INSERT INTO articles (id, calendar_year, calendar_day, url, idea, is_public, created_at, updated_at, position)

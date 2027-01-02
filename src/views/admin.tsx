@@ -45,6 +45,7 @@ function MetricsStatus({ a, compact }: { a: ArticleWithCount; compact?: boolean 
 export function AdminYearPage(props: {
   year: number;
   years: number[];
+  startableYear: number | null;
   articles: ArticleWithCount[];
   settings: DaySettings[];
   ideas: Idea[];
@@ -82,6 +83,16 @@ export function AdminYearPage(props: {
           公開ページ
         </a>
       </div>
+
+      {props.startableYear !== null && (
+        <details class="mb-16">
+          <summary>{props.startableYear} 年を始める</summary>
+          <form method="post" action={`/admin/calendars/${props.startableYear}/start`}>
+            <p class="small">管理画面で最初に表示する年を {props.startableYear} 年に替えます。これまでの年は、年の切替で開けます。</p>
+            <button class="btn" type="submit">始める</button>
+          </form>
+        </details>
+      )}
 
       <div class="row justify-start mb-16 items-center">
         <form method="post" action={`/admin/calendars/${props.year}/refresh-metrics`} class="shrink">
