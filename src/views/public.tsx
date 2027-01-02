@@ -146,15 +146,12 @@ export function CalendarGrid(props: { year: number; articles: ArticleWithCount[]
   );
 }
 
-export function Thumb({ a, day }: { a: ArticleWithCount; day?: number }) {
-  return a.image_url ? (
-    <div class="thumb">
-      <img src={a.image_url} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
-    </div>
-  ) : (
-    <div class="thumb empty" aria-hidden="true">
-      {day ?? "—"}
-    </div>
+/** 隣の記事番号が同じページへのリンクなので、キーボードと読み上げでは重複させない */
+function ThumbLink({ a, href }: { a: ArticleWithCount; href: string }) {
+  return (
+    <a class={a.image_url ? "thumb" : "thumb empty"} href={href} tabindex={-1} aria-hidden="true">
+      {a.image_url ? <img src={a.image_url} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" /> : "—"}
+    </a>
   );
 }
 
@@ -170,7 +167,7 @@ export function ArticleCards({ year, articles }: { year: number; articles: Artic
               <FinishBadge />
             </a>
           ) : <a class="article-ordinal" href={`/${year}/${a.calendar_day}`} aria-label={`${index + 1}記事目の詳細`}>{index + 1}</a>}
-          <Thumb a={a} />
+          <ThumbLink a={a} href={`/${year}/${a.calendar_day}`} />
           <div class="body">
             <div class="meta">
               <span>{a.bookmark_count === null ? "ブックマーク未取得" : `${a.bookmark_count} B!`}</span>
