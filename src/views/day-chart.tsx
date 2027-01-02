@@ -107,7 +107,7 @@ export function DayChart({ year, articles, axes }: { year: number; articles: Art
               {linePoints.length > 0 && <text x={LEFT - 8} y="12" text-anchor="end">{lineName}</text>}
               {barPoints.length > 0 && <text x="716" y="12" text-anchor="end">{barName}</text>}
               {DAYS.map((day) => <text x={centerOf(day)} y={BOTTOM + 18} text-anchor="middle">{day}</text>)}
-              <text x={(LEFT + RIGHT) / 2} y={BOTTOM + 38} text-anchor="middle">{year}年12月（日）</text>
+              <text x={(LEFT + RIGHT) / 2} y={BOTTOM + 38} text-anchor="middle">{year}年12月（記事）</text>
               <g class={bar}>
                 {barPoints.map(({ day, value }) => {
                   // 0 の日も薄く描き、棒のない未取得の日と見分けられるようにする
