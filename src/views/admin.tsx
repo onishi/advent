@@ -93,6 +93,9 @@ export function AdminYearPage(props: {
         <a class="btn shrink" href={`/admin/markdown?year=${props.year}`}>
           まとめ Markdown
         </a>
+        <a class="btn shrink" href={`/admin/markdown?year=${props.year}&format=hatena`}>
+          まとめ はてな記法
+        </a>
         <span class="shrink small">
           エクスポート: <a href={`/admin/export.csv?year=${props.year}`}>CSV</a> /{" "}
           <a href={`/admin/export.json?year=${props.year}`}>JSON</a> /{" "}
@@ -708,6 +711,7 @@ export function AdminMarkdownPage(props: { year: number; markdown: string; withC
       </p>
       <h1 class="admin-heading">{props.year} 年のまとめ Markdown</h1>
       <p class="small">
+        <a href={`/admin/markdown?year=${props.year}&format=hatena`}>はてな記法にする</a> /{" "}
         {props.withCounts ? (
           <a href={`/admin/markdown?year=${props.year}`}>ブックマーク数なし</a>
         ) : (
@@ -720,6 +724,30 @@ export function AdminMarkdownPage(props: { year: number; markdown: string; withC
           {props.markdown}
         </textarea>
       </label>
+    </>
+  );
+}
+
+export function AdminHatenaPage(props: { year: number; hatena: string }) {
+  return (
+    <>
+      <p class="small">
+        <a href={`/admin?year=${props.year}`}>← {props.year} 年の一覧</a>
+      </p>
+      <h1 class="admin-heading">{props.year} 年のまとめ はてな記法</h1>
+      <p class="small">
+        <a href={`/admin/markdown?year=${props.year}`}>Markdown にする</a>
+      </p>
+      {props.hatena ? (
+        <label>
+          <span class="sr">はてな記法</span>
+          <textarea rows={30} readonly class="markdown-output">
+            {props.hatena}
+          </textarea>
+        </label>
+      ) : (
+        <p>この年の記事はまだありません。</p>
+      )}
     </>
   );
 }

@@ -205,6 +205,7 @@ npx wrangler d1 time-travel info advent
 - **ブックマーク数の一括取得**: 年ごとの「全記事のブックマーク数を一括取得」。50 URL ごとに 1 リクエスト。取得できなかった記事は既存値を維持する
 - **エクスポート**: `/admin/export.csv?year=YYYY`（Excel 向け BOM 付き、数式インジェクション対策済み）、`/admin/export.json?year=YYYY`（観測履歴を含む）、`/admin/export.csv` と `/admin/export.json`（全年）。日付のない記事は全年の CSV・JSON に年と日を空欄または `null` として含める
 - **まとめ Markdown**: `/admin/markdown?year=YYYY`（`&counts=1` でブックマーク数付き）。年別 CSV・JSON と同じく、指定年の日付がある記事を対象とする
+- **まとめ はてな記法**: `/admin/markdown?year=YYYY&format=hatena`。同じ記事を `+ [URL:title=題:bookmark:star]` の形で1行ずつ並べる。記事がない日は行を作らない。題の `[` `]` `<` `>` は記法が壊れないように全角へ替える
 
 ## 次段階（未実装）
 
