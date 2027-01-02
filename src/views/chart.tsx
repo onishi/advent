@@ -9,14 +9,21 @@ const SERIES = [
   { key: "star", name: "スター", side: "右軸" },
 ] as const;
 
-export function MetricChart({ history, ended, view }: {
+export function MetricChart({ history, oldest, ended, view }: {
   history: Record<"bookmark" | "star", MetricPoint[]>;
+  /** 期間を問わず、いちばん古い記録。期間内の記録がないときに、推移の代わりに出す */
+  oldest: Record<"bookmark" | "star", MetricPoint | undefined>;
   /** 取得する期間が終わった記事か */
   ended: boolean;
   view: ChartView;
 }) {
   const selected = SERIES.filter(({ key }) => view === "both" || view === key);
   const series = selected.filter(({ key }) => history[key].length > 0);
+  const missing = selected.filter(({ key }) => history[key].length === 0);
+  const fallback = missing.flatMap(({ key, name }) => {
+    const point = oldest[key];
+    return point ? [{ name, point }] : [];
+  });
   const times = series.flatMap(({ key }) => history[key].map((p) => Date.parse(p.observed_at)));
   const first = Math.min(...times);
   const last = Math.max(...times);
@@ -76,7 +83,16 @@ export function MetricChart({ history, ended, view }: {
           </svg>
         </>
       )}
-      {selected.filter(({ key }) => history[key].length === 0).map(({ name }) => (
+      {fallback.length > 0 && (
+        <>
+          {fallback.map(({ name, point }) => {
+            const { year, month, day } = toJst(new Date(point.observed_at));
+            return <p>{name}：<b>{point.value}件</b>（{year}/{month}/{day} 時点）</p>;
+          })}
+          <p class="muted small">{fallback.map(({ name }) => name).join("と")}は、公開から{METRIC_DAYS}日までの記録がないため、いちばん古い記録を表示しています。</p>
+        </>
+      )}
+      {missing.filter(({ key }) => !oldest[key]).map(({ name }) => (
         <p class="muted small">{ended ? `公開から${METRIC_DAYS}日までの${name}の取得履歴はありません。` : `${name}の取得履歴はまだありません。`}</p>
       ))}
     </section>
